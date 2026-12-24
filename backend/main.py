@@ -1,7 +1,7 @@
 import logging
 from pathlib import Path
 
-from fastapi import FastAPI, HTTPException
+from fastapi import BackgroundTasks, FastAPI, HTTPException
 from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field
 
@@ -25,15 +25,33 @@ def get_history():
     return services.history()
 
 
-@app.post("/chat")
-def chat(body: ChatIn):
+@app.get("/memories")
+def get_memories():
+    return services.memories()
+
+
+@app.delete("/memories/{memory_id}", status_code=204)
+def remove_memory(memory_id: int):
+    services.delete_memory(memory_id)
+
+
+def extract(text, message_id):
     try:
-        answer = services.reply(services.history(), body.message)
+        services.remember(text, message_id)
+    except Exception:
+        logging.exception("memory extraction failed")
+
+
+@app.post("/chat")
+def chat(body: ChatIn, tasks: BackgroundTasks):
+    try:
+        answer = services.reply(services.history(), body.message, services.memories())
         if not answer:
             raise ValueError("empty reply from model")
-        services.save("user", body.message)
+        message_id = services.save("user", body.message)
         services.save("companion", answer)
     except Exception:
         logging.exception("chat failed")
         raise HTTPException(502, "Could not get a reply. Check the server log.")
+    tasks.add_task(extract, body.message, message_id)
     return {"reply": answer}

@@ -12,7 +12,21 @@ input{flex:1;padding:.6rem}
 <h1>Aria <small>(AI companion)</small></h1>
 <div id="log"></div>
 <form id="f"><input id="m" maxlength="4000" autocomplete="off" required><button>Send</button></form>
+<details id="mem"><summary>Memories (reopen to refresh)</summary><ul id="list"></ul></details>
 <script>
+const mem = document.getElementById("mem"), list = document.getElementById("list");
+async function loadMemories() {
+  const r = await fetch("/memories");
+  if (!r.ok) { list.textContent = "Could not load memories"; return; }
+  list.replaceChildren(...(await r.json()).map(m => {
+    const li = document.createElement("li"), del = document.createElement("button");
+    del.textContent = "Delete";
+    del.onclick = async () => { await fetch("/memories/" + m.id, {method: "DELETE"}); loadMemories(); };
+    li.append(m.content + " ", del);
+    return li;
+  }));
+}
+mem.ontoggle = () => { if (mem.open) loadMemories(); };
 const log = document.getElementById("log"), input = document.getElementById("m"), button = document.querySelector("button");
 function add(who, text) {
   const p = document.createElement("p");

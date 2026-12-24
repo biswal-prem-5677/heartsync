@@ -5,7 +5,7 @@ Proof of concept. Question to answer: does one AI companion stay consistent and 
 ## Status
 - [x] Project setup and database schema
 - [x] Text chat with saved history
-- [ ] Memory extraction, viewing and deletion
+- [x] Memory extraction, viewing and deletion
 - [ ] Voice calls
 - [ ] Recall, latency and cost tests
 
