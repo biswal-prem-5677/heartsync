@@ -26,6 +26,13 @@ def llm():
     return genai.Client(api_key=os.environ["GEMINI_API_KEY"])
 
 
+@lru_cache
+def live_llm():
+    # google-genai 3.x defaults to v1, which answers Live connections with HTTP 404.
+    version = os.getenv("GEMINI_LIVE_API_VERSION", "v1beta")
+    return genai.Client(api_key=os.environ["GEMINI_API_KEY"], http_options=types.HttpOptions(api_version=version))
+
+
 def history():
     rows = db().table("messages").select("role,content").order("id", desc=True).limit(HISTORY_LIMIT).execute().data
     return rows[::-1]

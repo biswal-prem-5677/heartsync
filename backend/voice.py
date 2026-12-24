@@ -75,7 +75,7 @@ async def call(ws: WebSocket):
     try:
         config = await asyncio.to_thread(live_config)
         model = os.getenv("GEMINI_LIVE_MODEL", "gemini-3.8-live")
-        async with services.llm().aio.live.connect(model=model, config=config) as session:
+        async with services.live_llm().aio.live.connect(model=model, config=config) as session:
             await ws.send_json({"type": "ready"})
             tasks = [asyncio.create_task(uplink(ws, session)), asyncio.create_task(downlink(ws, session, turn, saving))]
             try:

@@ -35,7 +35,7 @@ def test_call_streams_audio_and_saves_transcript(monkeypatch):
     async def connect(**kwargs):
         yield FakeSession()
 
-    monkeypatch.setattr(services, "llm", lambda: NS(aio=NS(live=NS(connect=connect))))
+    monkeypatch.setattr(services, "live_llm", lambda: NS(aio=NS(live=NS(connect=connect))))
     monkeypatch.setattr(services, "memories", lambda: [])
     monkeypatch.setattr(services, "history", lambda: [])
     monkeypatch.setattr(services, "save", lambda *args: saved.append(args) or 1)
@@ -59,3 +59,11 @@ def test_call_from_another_site_rejected():
     with pytest.raises(WebSocketDisconnect):
         with client.websocket_connect("/call", headers={"origin": "http://evil.example"}):
             pass
+
+
+def test_live_client_uses_an_api_version_that_serves_calls(monkeypatch):
+    monkeypatch.setenv("GEMINI_API_KEY", "test-key")
+    monkeypatch.delenv("GEMINI_LIVE_API_VERSION", raising=False)
+    services.live_llm.cache_clear()
+    assert services.live_llm()._api_client._http_options.api_version == "v1beta"
+    services.live_llm.cache_clear()
