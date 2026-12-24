@@ -1,8 +1,10 @@
 import logging
 from pathlib import Path
 
-from fastapi import BackgroundTasks, Depends, FastAPI, HTTPException
-from fastapi.responses import FileResponse
+from fastapi import Depends, FastAPI, Header, HTTPException
+from fastapi.responses import FileResponse, StreamingResponse
+from itertools import chain
+from starlette.background import BackgroundTask
 from pydantic import BaseModel, Field, StringConstraints
 from typing import Annotated
 
@@ -115,19 +117,43 @@ def extract(uid, text, message_id):
         logging.exception("memory extraction failed")
 
 
+@app.post("/logout", status_code=204)
+def logout(authorization: str = Header(""), uid: str = Depends(auth.current_user)):
+    auth.fresh_client().auth.admin.sign_out(authorization.removeprefix("Bearer "))
+
+
+def failed(uid):
+    logging.exception("chat failed")
+    limits.refund(uid, "chat")
+
+
 @app.post("/chat")
-def chat(body: ChatIn, tasks: BackgroundTasks, uid: str = Depends(auth.current_user)):
+def chat(body: ChatIn, uid: str = Depends(auth.current_user)):
     if not limits.allow(uid, "chat"):
         raise HTTPException(429, "Daily message limit reached.")
     try:
-        answer = services.reply(services.history(uid), body.message, services.memories(uid), body.style, body.offset)
-        if not answer:
-            raise ValueError("empty reply from model")
-        message_id = services.save(uid, "user", body.message)
-        services.save(uid, "companion", answer)
+        parts = services.reply_stream(
+            services.history(uid), body.message, services.memories(uid), body.style, body.offset)
+        first = next(parts)  # fail with a clear status before the response starts
     except Exception:
-        logging.exception("chat failed")
-        limits.refund(uid, "chat")
-        raise HTTPException(502, "Could not get a reply. Check the server log.")
-    tasks.add_task(extract, uid, body.message, message_id)
-    return {"reply": answer}
+        failed(uid)
+        raise HTTPException(502, "Aria couldn't reply just now. Please try again.")
+    saved = []
+
+    def stream():
+        answer = ""
+        try:
+            for part in chain([first], parts):
+                answer += part
+                yield part
+            saved.append(services.save(uid, "user", body.message))
+            services.save(uid, "companion", answer)
+        except Exception:
+            failed(uid)
+            raise
+
+    def learn():
+        if saved:
+            extract(uid, body.message, saved[0])
+
+    return StreamingResponse(stream(), media_type="text/plain; charset=utf-8", background=BackgroundTask(learn))

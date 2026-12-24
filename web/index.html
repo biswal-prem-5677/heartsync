@@ -3,40 +3,45 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>HeartSync</title>
 <style>
-:root{color-scheme:light dark;--card:#f0eef4;--accent:#7c4dbe}
-@media (prefers-color-scheme:dark){:root{--card:#26232d}}
-body{font-family:system-ui,sans-serif;max-width:40rem;margin:auto;padding:1rem}
-[hidden]{display:none!important}
-#login{display:flex;flex-direction:column;gap:.5rem}
-#log{display:flex;flex-direction:column;gap:.5rem;height:55vh;overflow-y:auto;margin:1rem 0}
-#log p{white-space:pre-wrap;margin:0;padding:.6rem .9rem;border-radius:1rem;max-width:80%;background:var(--card);align-self:flex-start}
+:root{color-scheme:light dark;--bg:#faf9fc;--card:#eeeaf4;--text:#1d1a22;--accent:#7c4dbe}
+@media (prefers-color-scheme:dark){:root{--bg:#141218;--card:#26232d;--text:#eeeaf4}}
+*{box-sizing:border-box}[hidden]{display:none!important}
+html,body{height:100%;margin:0}
+body{font:16px system-ui,sans-serif;background:var(--bg);color:var(--text);max-width:40rem;margin:auto}
+#login{display:flex;flex-direction:column;gap:.75rem;padding:2rem 1rem}
+#app{display:flex;flex-direction:column;height:100dvh}
+header,#f,#callbar{display:flex;gap:.5rem;align-items:center;padding:.6rem .8rem}
+header{border-bottom:1px solid #8884}header h1{font-size:1.1rem;margin:0;flex:1}
+#log{flex:1;overflow-y:auto;display:flex;flex-direction:column;gap:.5rem;padding:.8rem}
+#log p{margin:0;padding:.6rem .9rem;border-radius:1.1rem;background:var(--card);align-self:flex-start;max-width:82%;white-space:pre-wrap;overflow-wrap:anywhere}
 #log p.me{align-self:flex-end;background:var(--accent);color:#fff}
-#f{display:flex;gap:.5rem}
-#f input{flex:1}
-input,button,select{font:inherit;padding:.5rem .8rem;border-radius:.6rem;border:1px solid #8886}
-#call,#f button{background:var(--accent);color:#fff}
-.bar{display:flex;gap:.5rem;flex-wrap:wrap;align-items:center}
+#menu{padding:.8rem;overflow-y:auto;max-height:60%;border-bottom:1px solid #8884}
+#menu button,#menu label{margin:.25rem .25rem .25rem 0}
+#list{padding-left:1rem}
+input,button,select{font:inherit;color:inherit;background:var(--card);border:1px solid #8886;border-radius:1.2rem;padding:.55rem .9rem}
+#m{flex:1;min-width:0}
+.main{background:var(--accent);color:#fff}
+#status{flex:1}
 </style>
-<h1>Aria <small>(AI companion)</small></h1>
 <form id="login" hidden>
-<input id="email" type="email" placeholder="Email" required>
-<input id="password" type="password" placeholder="Password (8+ characters)" minlength="8" required>
-<button value="login">Log in</button><button value="signup">Sign up</button>
-<span id="note"></span>
+<h1>HeartSync</h1><p>Aria is an AI companion, not a real person. For adults 18+.</p>
+<input id="email" type="email" placeholder="Email" autocomplete="email" required>
+<input id="password" type="password" placeholder="Password (8+ characters)" autocomplete="current-password" minlength="8" required>
+<button class="main" value="login">Log in</button><button value="signup">Sign up</button>
+<span id="note" role="status"></span>
 </form>
 <div id="app" hidden>
-<button id="logout" type="button">Log out</button> <button id="wipe" type="button">Delete my chats and memories</button>
-<button id="close" type="button">Delete my account</button>
-<span id="closing" hidden>Deletes your account and all data. <button id="closeyes" type="button">Yes, delete account</button></span>
-<span id="sure" hidden>This cannot be undone. <button id="yes" type="button">Yes, delete</button></span>
-<div class="bar">
+<header><h1>Aria <small>(AI)</small></h1><button id="call" type="button" class="main">Call</button><button id="more" type="button">Menu</button></header>
+<div id="callbar" hidden><span id="status" role="status"></span></div>
+<div id="menu" hidden>
 <label>Voice <select id="voice"><option value="Aoede">Aoede (female)</option><option value="Kore">Kore (female)</option><option value="Puck">Puck (male)</option><option value="Charon">Charon (male)</option></select></label>
 <label>Style <select id="style"><option value="warm">Warm</option><option value="playful">Playful</option><option value="calm">Calm</option></select></label>
+<h3>What Aria remembers</h3><ul id="list"></ul>
+<button id="logout" type="button">Log out</button><button id="wipe" type="button">Delete chats and memories</button><button id="close" type="button">Delete account</button>
+<p id="sure" hidden><span id="what"></span> This cannot be undone. <button id="yes" type="button">Yes, delete</button></p>
 </div>
 <div id="log" aria-live="polite"></div>
-<p><button id="call" type="button">Call</button> <span id="status"></span></p>
-<form id="f"><input id="m" maxlength="4000" autocomplete="off" required><button>Send</button></form>
-<details id="mem"><summary>Memories (reopen to refresh)</summary><ul id="list"></ul></details>
+<form id="f"><input id="m" maxlength="4000" autocomplete="off" placeholder="Message Aria" required><button class="main">Send</button></form>
 </div>
 <script>
 let token = sessionStorage.getItem("token");
@@ -70,19 +75,24 @@ async function api(url, options = {}) {
   }
   return r;
 }
-document.getElementById("logout").onclick = () => logout();
-document.getElementById("note").textContent = sessionStorage.getItem("why") || "";
-document.getElementById("close").onclick = () => { document.getElementById("closing").hidden = false; };
-document.getElementById("closeyes").onclick = async () => {
-  const r = await api("/account", {method: "DELETE"});
-  if (r.ok) logout();
-  else document.getElementById("closing").textContent = "Could not delete. Try again.";
+document.getElementById("logout").onclick = async () => {
+  await api("/logout", {method: "POST"}).catch(() => {});
+  logout();
 };
-document.getElementById("wipe").onclick = () => { document.getElementById("sure").hidden = false; };
+document.getElementById("note").textContent = sessionStorage.getItem("why") || "";
+let target = "";
+function confirmDelete(url, what) {
+  target = url;
+  document.getElementById("what").textContent = what;
+  document.getElementById("sure").hidden = false;
+}
+document.getElementById("wipe").onclick = () => confirmDelete("/data", "Delete all chats and memories?");
+document.getElementById("close").onclick = () => confirmDelete("/account", "Delete your account and all data?");
 document.getElementById("yes").onclick = async () => {
-  const r = await api("/data", {method: "DELETE"});
-  if (r.ok) location.reload();
-  else document.getElementById("sure").textContent = "Could not delete. Try again.";
+  const r = await api(target, {method: "DELETE"});
+  if (!r.ok) document.getElementById("what").textContent = "Could not delete. Try again.";
+  else if (target === "/account") logout();
+  else location.reload();
 };
 document.getElementById("login").onsubmit = async e => {
   e.preventDefault();
@@ -105,7 +115,7 @@ for (const id of ["voice", "style"]) {
   el.onchange = () => localStorage.setItem(id, el.value);
 }
 const choice = id => document.getElementById(id).value;
-const callButton = document.getElementById("call"), status = document.getElementById("status");
+const callButton = document.getElementById("call"), status = document.getElementById("status"), callbar = document.getElementById("callbar");
 const worklet = `registerProcessor("mic", class extends AudioWorkletProcessor {
   constructor() { super(); this.buf = new Int16Array(640); this.n = 0; }
   process([input]) {
@@ -127,10 +137,12 @@ function endCall(text) {
   c.out.close();
   callButton.textContent = "Call";
   status.textContent = text || "";
+  callbar.hidden = !text;
 }
 async function startCall() {
   const c = call = {mic: new AudioContext({sampleRate: 16000}), out: new AudioContext({sampleRate: 24000}), playing: [], at: 0};
   callButton.textContent = "End call";
+  callbar.hidden = false;
   status.textContent = "Connecting...";
   try {
     c.stream = await navigator.mediaDevices.getUserMedia({audio: {echoCancellation: true, noiseSuppression: true}});
@@ -177,7 +189,7 @@ async function startCall() {
   }
 }
 callButton.onclick = () => call ? endCall() : startCall();
-const mem = document.getElementById("mem"), list = document.getElementById("list");
+const menu = document.getElementById("menu"), list = document.getElementById("list");
 async function loadMemories() {
   const r = await api("/memories");
   if (!r.ok) { list.textContent = "Could not load memories"; return; }
@@ -189,7 +201,10 @@ async function loadMemories() {
     return li;
   }));
 }
-mem.ontoggle = () => { if (mem.open) loadMemories(); };
+document.getElementById("more").onclick = () => {
+  menu.hidden = !menu.hidden;
+  if (!menu.hidden) loadMemories();
+};
 const log = document.getElementById("log"), input = document.getElementById("m"), button = document.querySelector("#f button");
 function add(who, text) {
   const p = document.createElement("p");
@@ -211,9 +226,15 @@ document.getElementById("f").onsubmit = async e => {
   const mine = add("You", message), typing = add("Aria", "Aria is typing…");
   try {
     const r = await api("/chat", {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify({message, style: choice("style"), offset: new Date().getTimezoneOffset()})});
-    const data = await r.json();
-    if (!r.ok) throw new Error(data.detail);
-    typing.textContent = data.reply;
+    if (!r.ok) throw new Error((await r.json()).detail);
+    const reader = r.body.getReader(), decoder = new TextDecoder();
+    for (let text = "";;) {
+      const {done, value} = await reader.read();
+      if (done) break;
+      text += decoder.decode(value, {stream: true});
+      typing.textContent = text;
+      typing.scrollIntoView({block: "end"});
+    }
   } catch (err) {
     mine.remove();
     typing.remove();
