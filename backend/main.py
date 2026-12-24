@@ -6,9 +6,10 @@ from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field, StringConstraints
 from typing import Annotated
 
-from . import auth, limits, services, voice
+from . import auth, limits, security, services, voice
 
-app = FastAPI(title="HeartSync")
+app = FastAPI(title="HeartSync", docs_url=None, redoc_url=None, openapi_url=None)
+app.middleware("http")(security.protect)
 app.add_api_websocket_route("/call", voice.call)
 PAGE = Path(__file__).parent.parent / "web" / "index.html"
 
@@ -37,6 +38,8 @@ def tokens(session):
 
 @app.post("/signup")
 def signup(body: Login):
+    security.throttle("auth", 60)
+    security.throttle(body.email.lower(), 5)
     if not auth.allowed(body.email):
         raise HTTPException(403, "Sign-up is by invitation only.")
     try:
@@ -49,6 +52,8 @@ def signup(body: Login):
 
 @app.post("/login")
 def login(body: Login):
+    security.throttle("auth", 60)
+    security.throttle(body.email.lower(), 5)
     if not auth.allowed(body.email):
         raise HTTPException(403, "This email is not invited.")
     try:
@@ -64,6 +69,7 @@ class Refresh(BaseModel):
 
 @app.post("/refresh")
 def refresh(body: Refresh):
+    security.throttle("refresh", 120)
     try:
         session = auth.fresh_client().auth.refresh_session(body.refresh).session
     except Exception:

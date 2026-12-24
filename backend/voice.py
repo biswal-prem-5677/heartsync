@@ -38,9 +38,14 @@ def store(uid, said, answered):
         logging.exception("could not store voice turn")
 
 
+active = set()  # one call at a time per user
+
+
 async def uplink(ws, session):
     while True:
         chunk = await ws.receive_bytes()
+        if len(chunk) > 32_768:
+            raise ValueError("audio chunk too large")
         await session.send_realtime_input(audio=types.Blob(data=chunk, mime_type="audio/pcm;rate=16000"))
 
 
@@ -83,9 +88,13 @@ async def call(ws: WebSocket):
     if not uid:
         await ws.close(code=1008)
         return
+    if uid in active:
+        await ws.close(code=1008, reason="You are already on a call.")
+        return
     if not await asyncio.to_thread(limits.allow, uid, "call"):
         await ws.close(code=1008, reason="Daily call limit reached.")
         return
+    active.add(uid)
     turn, saving = {"user": "", "companion": ""}, set()
     try:
         config = await asyncio.to_thread(live_config, uid, hello.get("voice"), hello.get("style"), int(hello.get("offset", 0)))
@@ -112,6 +121,7 @@ async def call(ws: WebSocket):
         except RuntimeError:
             pass
     finally:
+        active.discard(uid)
         said, answered = turn["user"].strip(), turn["companion"].strip()
         if said or answered:
             await asyncio.to_thread(store, uid, said, answered)
