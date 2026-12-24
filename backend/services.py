@@ -31,8 +31,9 @@ def history():
     return rows[::-1]
 
 
-def save(role, content):
-    return db().table("messages").insert({"role": role, "content": content}).execute().data[0]["id"]
+def save(role, content, channel="text"):
+    row = {"role": role, "content": content, "channel": channel}
+    return db().table("messages").insert(row).execute().data[0]["id"]
 
 
 def memories():

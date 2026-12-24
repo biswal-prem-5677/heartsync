@@ -5,9 +5,10 @@ from fastapi import BackgroundTasks, FastAPI, HTTPException
 from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field
 
-from . import services
+from . import services, voice
 
 app = FastAPI(title="HeartSync")
+app.add_api_websocket_route("/call", voice.call)
 PAGE = Path(__file__).parent.parent / "web" / "index.html"
 
 

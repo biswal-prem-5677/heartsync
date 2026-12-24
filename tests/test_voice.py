@@ -1,0 +1,61 @@
+import asyncio
+import time
+from contextlib import asynccontextmanager
+from types import SimpleNamespace as NS
+
+import pytest
+from fastapi.testclient import TestClient
+from starlette.websockets import WebSocketDisconnect
+
+from backend import main, services
+
+client = TestClient(main.app)
+
+
+class FakeSession:
+    def __init__(self):
+        self.heard = asyncio.Event()
+
+    async def send_realtime_input(self, audio):
+        self.heard.set()
+
+    async def receive(self):
+        await self.heard.wait()
+        self.heard.clear()
+        part = NS(inline_data=NS(data=b"\x01\x00"))
+        yield NS(server_content=NS(
+            interrupted=False, turn_complete=True, model_turn=NS(parts=[part]),
+            input_transcription=NS(text="Hello"), output_transcription=NS(text="Hi")))
+
+
+def test_call_streams_audio_and_saves_transcript(monkeypatch):
+    saved = []
+
+    @asynccontextmanager
+    async def connect(**kwargs):
+        yield FakeSession()
+
+    monkeypatch.setattr(services, "llm", lambda: NS(aio=NS(live=NS(connect=connect))))
+    monkeypatch.setattr(services, "memories", lambda: [])
+    monkeypatch.setattr(services, "history", lambda: [])
+    monkeypatch.setattr(services, "save", lambda *args: saved.append(args) or 1)
+    monkeypatch.setattr(services, "remember", lambda *args: None)
+    with client.websocket_connect("/call", headers={"origin": "http://testserver"}) as ws:
+        assert ws.receive_json() == {"type": "ready"}
+        ws.send_bytes(b"\x00\x00")
+        assert ws.receive_bytes() == b"\x01\x00"
+        assert ws.receive_json() == {"type": "turn", "user": "Hello", "companion": "Hi"}
+        for _ in range(100):
+            if len(saved) == 2:
+                break
+            time.sleep(0.02)
+        # The test client cancels the server on exit, so hang up first and let it finish.
+        ws.close()
+        time.sleep(0.3)
+    assert saved == [("user", "Hello", "voice"), ("companion", "Hi", "voice")]
+
+
+def test_call_from_another_site_rejected():
+    with pytest.raises(WebSocketDisconnect):
+        with client.websocket_connect("/call", headers={"origin": "http://evil.example"}):
+            pass
