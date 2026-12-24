@@ -19,7 +19,8 @@ input{flex:1;padding:.6rem}
 <span id="note"></span>
 </form>
 <div id="app" hidden>
-<button id="logout" type="button">Log out</button>
+<button id="logout" type="button">Log out</button> <button id="wipe" type="button">Delete my chats and memories</button>
+<span id="sure" hidden>This cannot be undone. <button id="yes" type="button">Yes, delete</button></span>
 <div id="log"></div>
 <p><button id="call" type="button">Call</button> <span id="status"></span></p>
 <form id="f"><input id="m" maxlength="4000" autocomplete="off" required><button>Send</button></form>
@@ -38,6 +39,12 @@ async function api(url, options = {}) {
   return r;
 }
 document.getElementById("logout").onclick = logout;
+document.getElementById("wipe").onclick = () => { document.getElementById("sure").hidden = false; };
+document.getElementById("yes").onclick = async () => {
+  const r = await api("/data", {method: "DELETE"});
+  if (r.ok) location.reload();
+  else document.getElementById("sure").textContent = "Could not delete. Try again.";
+};
 document.getElementById("login").onsubmit = async e => {
   e.preventDefault();
   const action = e.submitter?.value || "login", note = document.getElementById("note");
@@ -83,7 +90,7 @@ async function startCall() {
     c.ws = new WebSocket(`ws://${location.host}/call`);
     c.ws.binaryType = "arraybuffer";
     c.ws.onopen = () => c.ws.send(JSON.stringify({token}));
-    c.ws.onclose = () => { if (call === c) endCall("Call ended. If unexpected, check the server window."); };
+    c.ws.onclose = e => { if (call === c) endCall(e.reason || "Call ended. If unexpected, check the server window."); };
     c.ws.onmessage = e => {
       if (call !== c) return;
       if (typeof e.data !== "string") {

@@ -5,7 +5,7 @@ from fastapi import BackgroundTasks, Depends, FastAPI, HTTPException
 from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field
 
-from . import auth, services, voice
+from . import auth, limits, services, voice
 
 app = FastAPI(title="HeartSync")
 app.add_api_websocket_route("/call", voice.call)
@@ -50,6 +50,11 @@ def get_history(uid: str = Depends(auth.current_user)):
     return services.history(uid)
 
 
+@app.delete("/data", status_code=204)
+def delete_data(uid: str = Depends(auth.current_user)):
+    services.delete_all(uid)
+
+
 @app.get("/memories")
 def get_memories(uid: str = Depends(auth.current_user)):
     return services.memories(uid)
@@ -69,6 +74,8 @@ def extract(uid, text, message_id):
 
 @app.post("/chat")
 def chat(body: ChatIn, tasks: BackgroundTasks, uid: str = Depends(auth.current_user)):
+    if not limits.allow(uid, "chat"):
+        raise HTTPException(429, "Daily message limit reached.")
     try:
         answer = services.reply(services.history(uid), body.message, services.memories(uid))
         if not answer:

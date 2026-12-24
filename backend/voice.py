@@ -5,7 +5,7 @@ import os
 from fastapi import WebSocket, WebSocketDisconnect
 from google.genai import types
 
-from . import auth, services
+from . import auth, limits, services
 
 
 def live_config(uid):
@@ -79,6 +79,9 @@ async def call(ws: WebSocket):
     if not uid:
         await ws.close(code=1008)
         return
+    if not limits.allow(uid, "call"):
+        await ws.close(code=1008, reason="Daily call limit reached.")
+        return
     turn, saving = {"user": "", "companion": ""}, set()
     try:
         config = await asyncio.to_thread(live_config, uid)
@@ -87,7 +90,7 @@ async def call(ws: WebSocket):
             await ws.send_json({"type": "ready"})
             tasks = [asyncio.create_task(uplink(ws, session)), asyncio.create_task(downlink(ws, session, uid, turn, saving))]
             try:
-                done, _ = await asyncio.wait(tasks, return_when=asyncio.FIRST_COMPLETED)
+                done, _ = await asyncio.wait(tasks, timeout=600, return_when=asyncio.FIRST_COMPLETED)
             finally:
                 for task in tasks:
                     task.cancel()

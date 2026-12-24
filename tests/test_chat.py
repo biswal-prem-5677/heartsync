@@ -32,3 +32,15 @@ def test_data_needs_a_login():
     assert client.get("/history").status_code == 401
     assert client.get("/memories").status_code == 401
     main.app.dependency_overrides[main.auth.current_user] = lambda: "u1"
+
+
+def test_daily_limit(monkeypatch):
+    monkeypatch.setenv("DAILY_CHAT_LIMIT", "0")
+    assert client.post("/chat", json={"message": "Hi"}).status_code == 429
+
+
+def test_delete_removes_only_own_data(monkeypatch):
+    wiped = []
+    monkeypatch.setattr(services, "delete_all", wiped.append)
+    assert client.delete("/data").status_code == 204
+    assert wiped == ["u1"]

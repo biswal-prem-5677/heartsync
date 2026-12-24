@@ -52,6 +52,11 @@ def delete_memory(uid, memory_id):
     db().table("memories").delete().eq("user_id", uid).eq("id", memory_id).execute()
 
 
+def delete_all(uid):
+    db().table("memories").delete().eq("user_id", uid).execute()
+    db().table("messages").delete().eq("user_id", uid).execute()
+
+
 def model():
     return os.getenv("GEMINI_MODEL", "gemini-3.1-flash-lite")
 
