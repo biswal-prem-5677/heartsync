@@ -44,13 +44,34 @@ function show() {
   document.getElementById("login").hidden = !!token;
   document.getElementById("app").hidden = !token;
 }
-function logout() { sessionStorage.removeItem("token"); location.reload(); }
+function logout(why) {
+  sessionStorage.clear();
+  if (typeof why === "string") sessionStorage.setItem("why", why);
+  location.reload();
+}
+function keep(data) {
+  token = data.token;
+  sessionStorage.setItem("token", data.token);
+  sessionStorage.setItem("refresh", data.refresh);
+}
+let renewing = null;
+async function renew() {
+  const r = await fetch("/refresh", {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify({refresh: sessionStorage.getItem("refresh") || ""})});
+  if (r.ok) keep(await r.json());
+  return r.ok;
+}
 async function api(url, options = {}) {
-  const r = await fetch(url, {...options, headers: {...options.headers, Authorization: "Bearer " + token}});
-  if (r.status === 401) logout();
+  const send = () => fetch(url, {...options, headers: {...options.headers, Authorization: "Bearer " + token}});
+  let r = await send();
+  if (r.status === 401) {
+    renewing ||= renew().finally(() => renewing = null);
+    if (await renewing) r = await send();
+    if (r.status === 401) logout("Please log in again.");
+  }
   return r;
 }
-document.getElementById("logout").onclick = logout;
+document.getElementById("logout").onclick = () => logout();
+document.getElementById("note").textContent = sessionStorage.getItem("why") || "";
 document.getElementById("close").onclick = () => { document.getElementById("closing").hidden = false; };
 document.getElementById("closeyes").onclick = async () => {
   const r = await api("/account", {method: "DELETE"});
@@ -67,11 +88,15 @@ document.getElementById("login").onsubmit = async e => {
   e.preventDefault();
   const action = e.submitter?.value || "login", note = document.getElementById("note");
   const body = JSON.stringify({email: document.getElementById("email").value, password: document.getElementById("password").value});
-  const r = await fetch("/" + action, {method: "POST", headers: {"Content-Type": "application/json"}, body});
-  const data = await r.json();
-  if (!r.ok) note.textContent = typeof data.detail === "string" ? data.detail : "Check your details.";
-  else if (!data.token) note.textContent = "Check your email to confirm, then log in.";
-  else { sessionStorage.setItem("token", data.token); location.reload(); }
+  try {
+    const r = await fetch("/" + action, {method: "POST", headers: {"Content-Type": "application/json"}, body});
+    const data = await r.json();
+    if (!r.ok) note.textContent = typeof data.detail === "string" ? data.detail : "Check your details.";
+    else if (!data.token) note.textContent = "Check your email to confirm, then log in.";
+    else { keep(data); location.reload(); }
+  } catch {
+    note.textContent = "Something went wrong. Please try again.";
+  }
 };
 show();
 for (const id of ["voice", "style"]) {
@@ -111,9 +136,10 @@ async function startCall() {
     c.stream = await navigator.mediaDevices.getUserMedia({audio: {echoCancellation: true, noiseSuppression: true}});
     await c.mic.audioWorklet.addModule(URL.createObjectURL(new Blob([worklet], {type: "text/javascript"})));
     if (call !== c) return c.stream.getTracks().forEach(t => t.stop());
+    await api("/memories"); // renews an expired login before the call
     c.ws = new WebSocket(`${location.protocol === "https:" ? "wss" : "ws"}://${location.host}/call`);
     c.ws.binaryType = "arraybuffer";
-    c.ws.onopen = () => c.ws.send(JSON.stringify({token, voice: choice("voice"), style: choice("style")}));
+    c.ws.onopen = () => c.ws.send(JSON.stringify({token, voice: choice("voice"), style: choice("style"), offset: new Date().getTimezoneOffset()}));
     c.ws.onclose = e => { if (call === c) endCall(e.reason || "Call ended. If unexpected, check the server window."); };
     c.ws.onmessage = e => {
       if (call !== c) return;
@@ -172,6 +198,7 @@ function add(who, text) {
   p.title = who;
   log.append(p);
   p.scrollIntoView();
+  return p;
 }
 if (token) api("/history").then(r => r.ok ? r.json() : Promise.reject())
   .then(rows => rows.forEach(m => add(m.role === "user" ? "You" : "Aria", m.content)))
@@ -180,14 +207,17 @@ document.getElementById("f").onsubmit = async e => {
   e.preventDefault();
   const message = input.value;
   button.disabled = true;
+  input.value = "";
+  const mine = add("You", message), typing = add("Aria", "Aria is typing…");
   try {
-    const r = await api("/chat", {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify({message, style: choice("style")})});
+    const r = await api("/chat", {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify({message, style: choice("style"), offset: new Date().getTimezoneOffset()})});
     const data = await r.json();
     if (!r.ok) throw new Error(data.detail);
-    add("You", message);
-    add("Aria", data.reply);
-    input.value = "";
+    typing.textContent = data.reply;
   } catch (err) {
+    mine.remove();
+    typing.remove();
+    input.value = message;
     add("Error", err.message);
   }
   button.disabled = false;

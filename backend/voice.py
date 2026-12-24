@@ -9,8 +9,8 @@ from . import auth, limits, services
 from .companion import VOICES
 
 
-def live_config(uid, voice="Aoede", style="warm"):
-    prompt = services.system_prompt(services.memories(uid), style)
+def live_config(uid, voice="Aoede", style="warm", offset=0):
+    prompt = services.system_prompt(services.memories(uid), style, offset)
     voice = voice if voice in VOICES else VOICES[0]
     recent = "\n".join(f"{m['role']}: {m['content']}" for m in services.history(uid))
     if recent:
@@ -83,12 +83,12 @@ async def call(ws: WebSocket):
     if not uid:
         await ws.close(code=1008)
         return
-    if not limits.allow(uid, "call"):
+    if not await asyncio.to_thread(limits.allow, uid, "call"):
         await ws.close(code=1008, reason="Daily call limit reached.")
         return
     turn, saving = {"user": "", "companion": ""}, set()
     try:
-        config = await asyncio.to_thread(live_config, uid, hello.get("voice"), hello.get("style"))
+        config = await asyncio.to_thread(live_config, uid, hello.get("voice"), hello.get("style"), int(hello.get("offset", 0)))
         model = os.getenv("GEMINI_LIVE_MODEL", "gemini-3.8-live")
         async with services.live_llm().aio.live.connect(model=model, config=config) as session:
             await ws.send_json({"type": "ready"})
@@ -106,6 +106,7 @@ async def call(ws: WebSocket):
         pass
     except Exception:
         logging.exception("call failed")
+        await asyncio.to_thread(limits.refund, uid, "call")
         try:
             await ws.close(code=1011)
         except RuntimeError:

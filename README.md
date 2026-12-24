@@ -10,7 +10,7 @@ Proof of concept. Question to answer: does one AI companion stay consistent and 
 - [ ] Recall, latency and cost tests
 
 ## Setup
-1. Create a free Supabase project and run `database/001_init.sql` in its SQL Editor, then `database/002_users.sql` and `database/003_usage.sql`.
+1. Create a free Supabase project and run `database/001_init.sql` in its SQL Editor, then `database/002_users.sql` and `database/003_usage.sql` and `database/004_refund.sql`.
 2. Copy `.env.example` to `.env` and fill it in. Never commit `.env`.
 3. `pip install -r backend/requirements.txt`
 4. `uvicorn backend.main:app --reload`, then open http://127.0.0.1:8000

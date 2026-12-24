@@ -9,7 +9,7 @@ main.app.dependency_overrides[main.auth.current_user] = lambda: "u1"
 def test_chat_saves_both_sides(monkeypatch):
     saved = []
     monkeypatch.setattr(services, "history", lambda uid: [])
-    monkeypatch.setattr(services, "reply", lambda past, text, facts, style: "Hi there")
+    monkeypatch.setattr(services, "reply", lambda *args: "Hi there")
     monkeypatch.setattr(services, "memories", lambda uid: [])
     learned = []
     monkeypatch.setattr(services, "remember", lambda uid, text, message_id: learned.append((text, message_id)))
@@ -53,3 +53,12 @@ def test_allow_list(monkeypatch):
     monkeypatch.setenv("ALLOWED_EMAILS", "a@example.com")
     assert main.auth.allowed("A@example.com")
     assert not main.auth.allowed("b@example.com")
+
+
+def test_spaces_only_rejected():
+    assert client.post("/chat", json={"message": "   "}).status_code == 422
+
+
+def test_prompt_has_date_and_memory_date():
+    prompt = services.system_prompt([{"content": "Interview Friday", "created_at": "2026-12-20T10:00:00"}])
+    assert "for the user" in prompt and "told on 2026-12-20" in prompt
