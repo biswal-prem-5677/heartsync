@@ -1,11 +1,11 @@
 import logging
 from pathlib import Path
 
-from fastapi import BackgroundTasks, FastAPI, HTTPException
+from fastapi import BackgroundTasks, Depends, FastAPI, HTTPException
 from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field
 
-from . import services, voice
+from . import auth, services, voice
 
 app = FastAPI(title="HeartSync")
 app.add_api_websocket_route("/call", voice.call)
@@ -21,38 +21,62 @@ def index():
     return FileResponse(PAGE)
 
 
+class Login(BaseModel):
+    email: str = Field(max_length=200)
+    password: str = Field(min_length=8, max_length=200)
+
+
+@app.post("/signup")
+def signup(body: Login):
+    try:
+        session = auth.fresh_client().auth.sign_up(body.model_dump()).session
+    except Exception:
+        logging.exception("sign up failed")
+        raise HTTPException(400, "Could not sign up.")
+    return {"token": session.access_token if session else None}
+
+
+@app.post("/login")
+def login(body: Login):
+    try:
+        session = auth.fresh_client().auth.sign_in_with_password(body.model_dump()).session
+    except Exception:
+        raise HTTPException(401, "Wrong email or password, or email not confirmed.")
+    return {"token": session.access_token}
+
+
 @app.get("/history")
-def get_history():
-    return services.history()
+def get_history(uid: str = Depends(auth.current_user)):
+    return services.history(uid)
 
 
 @app.get("/memories")
-def get_memories():
-    return services.memories()
+def get_memories(uid: str = Depends(auth.current_user)):
+    return services.memories(uid)
 
 
 @app.delete("/memories/{memory_id}", status_code=204)
-def remove_memory(memory_id: int):
-    services.delete_memory(memory_id)
+def remove_memory(memory_id: int, uid: str = Depends(auth.current_user)):
+    services.delete_memory(uid, memory_id)
 
 
-def extract(text, message_id):
+def extract(uid, text, message_id):
     try:
-        services.remember(text, message_id)
+        services.remember(uid, text, message_id)
     except Exception:
         logging.exception("memory extraction failed")
 
 
 @app.post("/chat")
-def chat(body: ChatIn, tasks: BackgroundTasks):
+def chat(body: ChatIn, tasks: BackgroundTasks, uid: str = Depends(auth.current_user)):
     try:
-        answer = services.reply(services.history(), body.message, services.memories())
+        answer = services.reply(services.history(uid), body.message, services.memories(uid))
         if not answer:
             raise ValueError("empty reply from model")
-        message_id = services.save("user", body.message)
-        services.save("companion", answer)
+        message_id = services.save(uid, "user", body.message)
+        services.save(uid, "companion", answer)
     except Exception:
         logging.exception("chat failed")
         raise HTTPException(502, "Could not get a reply. Check the server log.")
-    tasks.add_task(extract, body.message, message_id)
+    tasks.add_task(extract, uid, body.message, message_id)
     return {"reply": answer}

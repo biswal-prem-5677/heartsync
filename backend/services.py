@@ -33,31 +33,31 @@ def live_llm():
     return genai.Client(api_key=os.environ["GEMINI_API_KEY"], http_options=types.HttpOptions(api_version=version))
 
 
-def history():
-    rows = db().table("messages").select("role,content").order("id", desc=True).limit(HISTORY_LIMIT).execute().data
+def history(uid):
+    rows = db().table("messages").select("role,content").eq("user_id", uid).order("id", desc=True).limit(HISTORY_LIMIT).execute().data
     return rows[::-1]
 
 
-def save(role, content, channel="text"):
-    row = {"role": role, "content": content, "channel": channel}
+def save(uid, role, content, channel="text"):
+    row = {"user_id": uid, "role": role, "content": content, "channel": channel}
     return db().table("messages").insert(row).execute().data[0]["id"]
 
 
-def memories():
-    rows = db().table("memories").select("id,content").order("id", desc=True).limit(MEMORY_LIMIT).execute().data
+def memories(uid):
+    rows = db().table("memories").select("id,content").eq("user_id", uid).order("id", desc=True).limit(MEMORY_LIMIT).execute().data
     return rows[::-1]
 
 
-def delete_memory(memory_id):
-    db().table("memories").delete().eq("id", memory_id).execute()
+def delete_memory(uid, memory_id):
+    db().table("memories").delete().eq("user_id", uid).eq("id", memory_id).execute()
 
 
 def model():
     return os.getenv("GEMINI_MODEL", "gemini-3.1-flash-lite")
 
 
-def remember(text, message_id):
-    known = "\n".join(m["content"] for m in memories())
+def remember(uid, text, message_id):
+    known = "\n".join(m["content"] for m in memories(uid))
     result = llm().models.generate_content(
         model=model(),
         contents=f"Known facts:\n{known}\n\nMessage:\n{text}",
@@ -67,7 +67,7 @@ def remember(text, message_id):
             response_schema=list[str],
         ),
     )
-    rows = [{"content": fact, "source_message_id": message_id} for fact in result.parsed or []]
+    rows = [{"user_id": uid, "content": fact, "source_message_id": message_id} for fact in result.parsed or []]
     if rows:
         db().table("memories").insert(rows).execute()
 

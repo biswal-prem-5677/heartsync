@@ -5,16 +5,50 @@
 <style>
 :root{color-scheme:light dark}
 body{font-family:system-ui,sans-serif;max-width:36rem;margin:auto;padding:1rem}
+#login{flex-direction:column}
+[hidden]{display:none!important}
 #log p{white-space:pre-wrap}
 form{display:flex;gap:.5rem}
 input{flex:1;padding:.6rem}
 </style>
 <h1>Aria <small>(AI companion)</small></h1>
+<form id="login" hidden>
+<input id="email" type="email" placeholder="Email" required>
+<input id="password" type="password" placeholder="Password (8+ characters)" minlength="8" required>
+<button value="login">Log in</button><button value="signup">Sign up</button>
+<span id="note"></span>
+</form>
+<div id="app" hidden>
+<button id="logout" type="button">Log out</button>
 <div id="log"></div>
 <p><button id="call" type="button">Call</button> <span id="status"></span></p>
 <form id="f"><input id="m" maxlength="4000" autocomplete="off" required><button>Send</button></form>
 <details id="mem"><summary>Memories (reopen to refresh)</summary><ul id="list"></ul></details>
+</div>
 <script>
+let token = sessionStorage.getItem("token");
+function show() {
+  document.getElementById("login").hidden = !!token;
+  document.getElementById("app").hidden = !token;
+}
+function logout() { sessionStorage.removeItem("token"); location.reload(); }
+async function api(url, options = {}) {
+  const r = await fetch(url, {...options, headers: {...options.headers, Authorization: "Bearer " + token}});
+  if (r.status === 401) logout();
+  return r;
+}
+document.getElementById("logout").onclick = logout;
+document.getElementById("login").onsubmit = async e => {
+  e.preventDefault();
+  const action = e.submitter?.value || "login", note = document.getElementById("note");
+  const body = JSON.stringify({email: document.getElementById("email").value, password: document.getElementById("password").value});
+  const r = await fetch("/" + action, {method: "POST", headers: {"Content-Type": "application/json"}, body});
+  const data = await r.json();
+  if (!r.ok) note.textContent = typeof data.detail === "string" ? data.detail : "Check your details.";
+  else if (!data.token) note.textContent = "Check your email to confirm, then log in.";
+  else { sessionStorage.setItem("token", data.token); location.reload(); }
+};
+show();
 const callButton = document.getElementById("call"), status = document.getElementById("status");
 const worklet = `registerProcessor("mic", class extends AudioWorkletProcessor {
   constructor() { super(); this.buf = new Int16Array(640); this.n = 0; }
@@ -48,6 +82,7 @@ async function startCall() {
     if (call !== c) return c.stream.getTracks().forEach(t => t.stop());
     c.ws = new WebSocket(`ws://${location.host}/call`);
     c.ws.binaryType = "arraybuffer";
+    c.ws.onopen = () => c.ws.send(JSON.stringify({token}));
     c.ws.onclose = () => { if (call === c) endCall("Call ended. If unexpected, check the server window."); };
     c.ws.onmessage = e => {
       if (call !== c) return;
@@ -87,12 +122,12 @@ async function startCall() {
 callButton.onclick = () => call ? endCall() : startCall();
 const mem = document.getElementById("mem"), list = document.getElementById("list");
 async function loadMemories() {
-  const r = await fetch("/memories");
+  const r = await api("/memories");
   if (!r.ok) { list.textContent = "Could not load memories"; return; }
   list.replaceChildren(...(await r.json()).map(m => {
     const li = document.createElement("li"), del = document.createElement("button");
     del.textContent = "Delete";
-    del.onclick = async () => { await fetch("/memories/" + m.id, {method: "DELETE"}); loadMemories(); };
+    del.onclick = async () => { await api("/memories/" + m.id, {method: "DELETE"}); loadMemories(); };
     li.append(m.content + " ", del);
     return li;
   }));
@@ -105,7 +140,7 @@ function add(who, text) {
   log.append(p);
   p.scrollIntoView();
 }
-fetch("/history").then(r => r.ok ? r.json() : Promise.reject())
+if (token) api("/history").then(r => r.ok ? r.json() : Promise.reject())
   .then(rows => rows.forEach(m => add(m.role === "user" ? "You" : "Aria", m.content)))
   .catch(() => add("Error", "Could not load history"));
 document.getElementById("f").onsubmit = async e => {
@@ -113,7 +148,7 @@ document.getElementById("f").onsubmit = async e => {
   const message = input.value;
   button.disabled = true;
   try {
-    const r = await fetch("/chat", {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify({message})});
+    const r = await api("/chat", {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify({message})});
     const data = await r.json();
     if (!r.ok) throw new Error(data.detail);
     add("You", message);

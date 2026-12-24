@@ -36,11 +36,13 @@ def test_call_streams_audio_and_saves_transcript(monkeypatch):
         yield FakeSession()
 
     monkeypatch.setattr(services, "live_llm", lambda: NS(aio=NS(live=NS(connect=connect))))
-    monkeypatch.setattr(services, "memories", lambda: [])
-    monkeypatch.setattr(services, "history", lambda: [])
+    monkeypatch.setattr(services, "memories", lambda uid: [])
+    monkeypatch.setattr(main.auth, "verify", lambda token: "u1")
+    monkeypatch.setattr(services, "history", lambda uid: [])
     monkeypatch.setattr(services, "save", lambda *args: saved.append(args) or 1)
     monkeypatch.setattr(services, "remember", lambda *args: None)
     with client.websocket_connect("/call", headers={"origin": "http://testserver"}) as ws:
+        ws.send_json({"token": "t"})
         assert ws.receive_json() == {"type": "ready"}
         ws.send_bytes(b"\x00\x00")
         assert ws.receive_bytes() == b"\x01\x00"
@@ -52,7 +54,7 @@ def test_call_streams_audio_and_saves_transcript(monkeypatch):
         # The test client cancels the server on exit, so hang up first and let it finish.
         ws.close()
         time.sleep(0.3)
-    assert saved == [("user", "Hello", "voice"), ("companion", "Hi", "voice")]
+    assert saved == [("u1", "user", "Hello", "voice"), ("u1", "companion", "Hi", "voice")]
 
 
 def test_call_from_another_site_rejected():

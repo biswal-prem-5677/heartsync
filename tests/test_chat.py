@@ -3,16 +3,17 @@ from fastapi.testclient import TestClient
 from backend import main, services
 
 client = TestClient(main.app)
+main.app.dependency_overrides[main.auth.current_user] = lambda: "u1"
 
 
 def test_chat_saves_both_sides(monkeypatch):
     saved = []
-    monkeypatch.setattr(services, "history", lambda: [])
+    monkeypatch.setattr(services, "history", lambda uid: [])
     monkeypatch.setattr(services, "reply", lambda past, text, facts: "Hi there")
-    monkeypatch.setattr(services, "memories", lambda: [])
+    monkeypatch.setattr(services, "memories", lambda uid: [])
     learned = []
-    monkeypatch.setattr(services, "remember", lambda text, message_id: learned.append((text, message_id)))
-    monkeypatch.setattr(services, "save", lambda role, content: saved.append((role, content)) or len(saved))
+    monkeypatch.setattr(services, "remember", lambda uid, text, message_id: learned.append((text, message_id)))
+    monkeypatch.setattr(services, "save", lambda uid, role, content: saved.append((role, content)) or len(saved))
     assert client.post("/chat", json={"message": "Hello"}).json() == {"reply": "Hi there"}
     assert saved == [("user", "Hello"), ("companion", "Hi there")]
     assert learned == [("Hello", 1)]
@@ -24,3 +25,10 @@ def test_empty_message_rejected():
 
 def test_facts_reach_the_prompt():
     assert "Likes chess" in services.system_prompt([{"id": 1, "content": "Likes chess"}])
+
+
+def test_data_needs_a_login():
+    main.app.dependency_overrides.clear()
+    assert client.get("/history").status_code == 401
+    assert client.get("/memories").status_code == 401
+    main.app.dependency_overrides[main.auth.current_user] = lambda: "u1"

@@ -10,11 +10,11 @@ Proof of concept. Question to answer: does one AI companion stay consistent and 
 - [ ] Recall, latency and cost tests
 
 ## Setup
-1. Create a free Supabase project and run `database/001_init.sql` in its SQL Editor.
+1. Create a free Supabase project and run `database/001_init.sql` in its SQL Editor, then `database/002_users.sql`.
 2. Copy `.env.example` to `.env` and fill it in. Never commit `.env`.
 3. `pip install -r backend/requirements.txt`
 4. `uvicorn backend.main:app --reload`, then open http://127.0.0.1:8000
 
 ## Limits
-- There is no login. Run it on your own computer only.
+- Logins separate users' data, but there are no usage limits yet. Run it on your own computer only.
 - Gemini's free tier may use prompts to improve Google's products. Send test data only.
