@@ -29,6 +29,8 @@ class Login(BaseModel):
 
 @app.post("/signup")
 def signup(body: Login):
+    if not auth.allowed(body.email):
+        raise HTTPException(403, "Sign-up is by invitation only.")
     try:
         session = auth.fresh_client().auth.sign_up(body.model_dump()).session
     except Exception:
@@ -54,6 +56,17 @@ def get_history(uid: str = Depends(auth.current_user)):
 @app.delete("/data", status_code=204)
 def delete_data(uid: str = Depends(auth.current_user)):
     services.delete_all(uid)
+
+
+@app.delete("/account", status_code=204)
+def delete_account(uid: str = Depends(auth.current_user)):
+    # The database removes this user's messages, memories and usage with the account.
+    services.db().auth.admin.delete_user(uid)
+
+
+@app.get("/health")
+def health():
+    return {"status": "ok"}
 
 
 @app.get("/memories")

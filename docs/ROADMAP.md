@@ -1,6 +1,6 @@
 # HeartSync roadmap
 
-Done: text chat, memory, voice calls, logins with per-user data, stages 1 and 2.
+Done: text chat, memory, voice calls, logins with per-user data, stages 1 and 2. Stage 3 is ready to deploy.
 
 1. Safety basics: daily usage limits, delete all chat and memory data.
 2. Experience: better chat and call screens, choice of voice and personality.

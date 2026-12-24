@@ -11,9 +11,17 @@ def fresh_client():
     return create_client(os.environ["SUPABASE_URL"], os.environ["SUPABASE_SECRET_KEY"])
 
 
+def allowed(email):
+    listed = {e.strip().lower() for e in os.getenv("ALLOWED_EMAILS", "").split(",") if e.strip()}
+    if listed:
+        return (email or "").lower() in listed
+    return not os.getenv("RENDER")  # a hosted server with no list lets nobody in
+
+
 def verify(token):
     try:
-        return services.db().auth.get_user(token).user.id
+        user = services.db().auth.get_user(token).user
+        return user.id if allowed(user.email) else None
     except Exception:
         return None
 

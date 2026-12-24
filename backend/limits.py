@@ -1,15 +1,9 @@
 import os
-from collections import Counter
-from datetime import date
 
-# Kept in memory, so it resets on restart. Deleting chat history does not reset it.
-used = Counter()
+from . import services
 
 
 def allow(uid, kind):
     default = {"chat": 100, "call": 10}[kind]
-    key = (date.today(), uid, kind)
-    if used[key] >= int(os.getenv(f"DAILY_{kind.upper()}_LIMIT", default)):
-        return False
-    used[key] += 1
-    return True
+    limit = int(os.getenv(f"DAILY_{kind.upper()}_LIMIT", default))
+    return services.db().rpc("use_quota", {"p_user": uid, "p_kind": kind, "p_limit": limit}).execute().data is True

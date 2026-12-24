@@ -35,7 +35,7 @@ def test_data_needs_a_login():
 
 
 def test_daily_limit(monkeypatch):
-    monkeypatch.setenv("DAILY_CHAT_LIMIT", "0")
+    monkeypatch.setattr(main.limits, "allow", lambda uid, kind: False)
     assert client.post("/chat", json={"message": "Hi"}).status_code == 429
 
 
@@ -44,3 +44,12 @@ def test_delete_removes_only_own_data(monkeypatch):
     monkeypatch.setattr(services, "delete_all", wiped.append)
     assert client.delete("/data").status_code == 204
     assert wiped == ["u1"]
+
+
+def test_allow_list(monkeypatch):
+    monkeypatch.setenv("RENDER", "true")
+    monkeypatch.delenv("ALLOWED_EMAILS", raising=False)
+    assert not main.auth.allowed("a@example.com")
+    monkeypatch.setenv("ALLOWED_EMAILS", "a@example.com")
+    assert main.auth.allowed("A@example.com")
+    assert not main.auth.allowed("b@example.com")
