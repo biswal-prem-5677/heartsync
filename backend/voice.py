@@ -9,8 +9,8 @@ from . import auth, limits, services
 from .companion import VOICES
 
 
-def live_config(uid, voice="Aoede", style="warm", offset=0):
-    prompt = services.system_prompt(services.memories(uid), style, offset)
+def live_config(uid, voice="Aoede", style="warm", offset=0, name="Aria"):
+    prompt = services.system_prompt(services.memories(uid), style, offset, name)
     voice = voice if voice in VOICES else VOICES[0]
     recent = "\n".join(f"{m['role']}: {m['content']}" for m in services.history(uid))
     if recent:
@@ -97,7 +97,7 @@ async def call(ws: WebSocket):
     active.add(uid)
     turn, saving = {"user": "", "companion": ""}, set()
     try:
-        config = await asyncio.to_thread(live_config, uid, hello.get("voice"), hello.get("style"), int(hello.get("offset", 0)))
+        config = await asyncio.to_thread(live_config, uid, hello.get("voice"), hello.get("style"), int(hello.get("offset", 0)), str(hello.get("name", "")))
         model = os.getenv("GEMINI_LIVE_MODEL", "gemini-3.8-live")
         async with services.live_llm().aio.live.connect(model=model, config=config) as session:
             await ws.send_json({"type": "ready"})

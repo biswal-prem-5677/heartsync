@@ -20,6 +20,7 @@ class ChatIn(BaseModel):
     message: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=4000)]
     style: str = "warm"
     offset: int = 0
+    name: str = Field("Aria", max_length=20)
 
 
 @app.get("/")
@@ -90,6 +91,20 @@ def get_history(uid: str = Depends(auth.current_user)):
     return services.history(uid, 200)
 
 
+class Memory(BaseModel):
+    content: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=500)]
+
+
+@app.patch("/memories/{memory_id}", status_code=204)
+def change_memory(memory_id: int, body: Memory, uid: str = Depends(auth.current_user)):
+    services.edit_memory(uid, memory_id, body.content)
+
+
+@app.get("/export")
+def export(uid: str = Depends(auth.current_user)):
+    return {"messages": services.history(uid, 1000), "memories": services.memories(uid)}
+
+
 @app.delete("/data", status_code=204)
 def delete_data(uid: str = Depends(auth.current_user)):
     services.delete_all(uid)
@@ -139,7 +154,7 @@ def chat(body: ChatIn, uid: str = Depends(auth.current_user)):
         raise HTTPException(429, "Daily message limit reached.")
     try:
         parts = services.reply_stream(
-            services.history(uid), body.message, services.memories(uid), body.style, body.offset)
+            services.history(uid), body.message, services.memories(uid), body.style, body.offset, body.name)
         first = next(parts)  # fail with a clear status before the response starts
     except Exception:
         failed(uid)

@@ -36,13 +36,15 @@ input,button,select{font:inherit;color:inherit;background:var(--card);border:1px
 <span id="note" role="status"></span>
 </form>
 <div id="app" hidden>
-<header><h1>Aria <small>(AI)</small></h1><button id="call" type="button" class="main">Call</button><button id="more" type="button">Menu</button></header>
+<header><h1><span id="who">Aria</span> <small>(AI)</small></h1><button id="call" type="button" class="main">Call</button><button id="more" type="button">Menu</button></header>
 <div id="callbar" hidden><span id="status" role="status"></span></div>
 <div id="menu" hidden>
+<label>Name <input id="name" maxlength="20" placeholder="Aria"></label>
 <label>Voice <select id="voice"><option value="Aoede">Aoede (female)</option><option value="Kore">Kore (female)</option><option value="Puck">Puck (male)</option><option value="Charon">Charon (male)</option></select></label>
 <label>Style <select id="style"><option value="warm">Warm</option><option value="playful">Playful</option><option value="calm">Calm</option></select></label>
 <h3>What Aria remembers</h3><ul id="list"></ul>
-<button id="logout" type="button">Log out</button><button id="wipe" type="button">Delete chats and memories</button><button id="close" type="button">Delete account</button>
+<p><small>Feeling unsafe? In India call 112, or Tele-MANAS on 14416. An AI is not a substitute for real help.</small></p>
+<button id="export" type="button">Download my data</button><button id="logout" type="button">Log out</button><button id="wipe" type="button">Delete chats and memories</button><button id="close" type="button">Delete account</button>
 <p id="sure" hidden><span id="what"></span> This cannot be undone. <button id="yes" type="button">Yes, delete</button></p>
 </div>
 <div id="log" aria-live="polite"></div>
@@ -114,12 +116,26 @@ document.getElementById("login").onsubmit = async e => {
   }
 };
 show();
-for (const id of ["voice", "style"]) {
+for (const id of ["voice", "style", "name"]) {
   const el = document.getElementById(id);
   el.value = localStorage.getItem(id) || el.value;
-  el.onchange = () => localStorage.setItem(id, el.value);
+  el.onchange = () => { localStorage.setItem(id, el.value); rename(); };
 }
 const choice = id => document.getElementById(id).value;
+const companion = () => choice("name").trim() || "Aria";
+function rename() {
+  document.getElementById("who").textContent = companion();
+  document.getElementById("m").placeholder = "Message " + companion();
+}
+rename();
+document.getElementById("export").onclick = async () => {
+  const r = await api("/export");
+  if (!r.ok) return;
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(await r.blob());
+  a.download = "heartsync-data.json";
+  a.click();
+};
 const callButton = document.getElementById("call"), status = document.getElementById("status"), callbar = document.getElementById("callbar");
 const worklet = `registerProcessor("mic", class extends AudioWorkletProcessor {
   constructor() { super(); this.buf = new Int16Array(640); this.n = 0; }
@@ -156,7 +172,7 @@ async function startCall() {
     await api("/memories"); // renews an expired login before the call
     c.ws = new WebSocket(`${location.protocol === "https:" ? "wss" : "ws"}://${location.host}/call`);
     c.ws.binaryType = "arraybuffer";
-    c.ws.onopen = () => c.ws.send(JSON.stringify({token, voice: choice("voice"), style: choice("style"), offset: new Date().getTimezoneOffset()}));
+    c.ws.onopen = () => c.ws.send(JSON.stringify({token, voice: choice("voice"), style: choice("style"), offset: new Date().getTimezoneOffset(), name: companion()}));
     c.ws.onclose = e => { if (call === c) endCall(e.reason || "Call ended. If unexpected, check the server window."); };
     c.ws.onmessage = e => {
       if (call !== c) return;
@@ -202,7 +218,21 @@ async function loadMemories() {
     const li = document.createElement("li"), del = document.createElement("button");
     del.textContent = "Delete";
     del.onclick = async () => { await api("/memories/" + m.id, {method: "DELETE"}); loadMemories(); };
-    li.append(m.content + " ", del);
+    const text = document.createElement("span"), edit = document.createElement("button");
+    text.textContent = m.content + " ";
+    edit.textContent = "Edit";
+    edit.onclick = () => {
+      const box = document.createElement("input"), save = document.createElement("button");
+      box.value = m.content;
+      box.maxLength = 500;
+      save.textContent = "Save";
+      save.onclick = async () => {
+        await api("/memories/" + m.id, {method: "PATCH", headers: {"Content-Type": "application/json"}, body: JSON.stringify({content: box.value})});
+        loadMemories();
+      };
+      li.replaceChildren(box, save);
+    };
+    li.append(text, edit, del);
     return li;
   }));
 }
@@ -228,9 +258,9 @@ document.getElementById("f").onsubmit = async e => {
   const message = input.value;
   button.disabled = true;
   input.value = "";
-  const mine = add("You", message), typing = add("Aria", "Aria is typing…");
+  const mine = add("You", message), typing = add("Aria", companion() + " is typing…");
   try {
-    const r = await api("/chat", {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify({message, style: choice("style"), offset: new Date().getTimezoneOffset()})});
+    const r = await api("/chat", {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify({message, style: choice("style"), offset: new Date().getTimezoneOffset(), name: companion()})});
     if (!r.ok) throw new Error((await r.json()).detail);
     const reader = r.body.getReader(), decoder = new TextDecoder();
     for (let text = "";;) {
