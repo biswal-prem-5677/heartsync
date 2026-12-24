@@ -69,3 +69,14 @@ def test_live_client_uses_an_api_version_that_serves_calls(monkeypatch):
     services.live_llm.cache_clear()
     assert services.live_llm()._api_client._http_options.api_version == "v1beta"
     services.live_llm.cache_clear()
+
+
+def test_voice_and_style_choice(monkeypatch):
+    from backend import voice
+
+    monkeypatch.setattr(services, "memories", lambda uid: [])
+    monkeypatch.setattr(services, "history", lambda uid: [])
+    chosen = lambda config: config.speech_config.voice_config.prebuilt_voice_config.voice_name
+    assert chosen(voice.live_config("u1", "Puck", "calm")) == "Puck"
+    assert chosen(voice.live_config("u1", "unknown", "calm")) == "Aoede"
+    assert "unhurried" in voice.live_config("u1", "Puck", "calm").system_instruction

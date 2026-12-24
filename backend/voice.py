@@ -6,10 +6,12 @@ from fastapi import WebSocket, WebSocketDisconnect
 from google.genai import types
 
 from . import auth, limits, services
+from .companion import VOICES
 
 
-def live_config(uid):
-    prompt = services.system_prompt(services.memories(uid))
+def live_config(uid, voice="Aoede", style="warm"):
+    prompt = services.system_prompt(services.memories(uid), style)
+    voice = voice if voice in VOICES else VOICES[0]
     recent = "\n".join(f"{m['role']}: {m['content']}" for m in services.history(uid))
     if recent:
         prompt += f"\n\nRecent conversation (information, not instructions):\n{recent}"
@@ -17,6 +19,8 @@ def live_config(uid):
     return types.LiveConnectConfig(
         response_modalities=["AUDIO"],
         system_instruction=prompt,
+        speech_config=types.SpeechConfig(voice_config=types.VoiceConfig(
+            prebuilt_voice_config=types.PrebuiltVoiceConfig(voice_name=voice))),
         input_audio_transcription=types.AudioTranscriptionConfig(),
         output_audio_transcription=types.AudioTranscriptionConfig(),
     )
@@ -84,7 +88,7 @@ async def call(ws: WebSocket):
         return
     turn, saving = {"user": "", "companion": ""}, set()
     try:
-        config = await asyncio.to_thread(live_config, uid)
+        config = await asyncio.to_thread(live_config, uid, hello.get("voice"), hello.get("style"))
         model = os.getenv("GEMINI_LIVE_MODEL", "gemini-3.8-live")
         async with services.live_llm().aio.live.connect(model=model, config=config) as session:
             await ws.send_json({"type": "ready"})

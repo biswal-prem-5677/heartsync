@@ -9,7 +9,7 @@ main.app.dependency_overrides[main.auth.current_user] = lambda: "u1"
 def test_chat_saves_both_sides(monkeypatch):
     saved = []
     monkeypatch.setattr(services, "history", lambda uid: [])
-    monkeypatch.setattr(services, "reply", lambda past, text, facts: "Hi there")
+    monkeypatch.setattr(services, "reply", lambda past, text, facts, style: "Hi there")
     monkeypatch.setattr(services, "memories", lambda uid: [])
     learned = []
     monkeypatch.setattr(services, "remember", lambda uid, text, message_id: learned.append((text, message_id)))

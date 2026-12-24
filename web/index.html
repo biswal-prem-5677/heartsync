@@ -3,13 +3,19 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>HeartSync</title>
 <style>
-:root{color-scheme:light dark}
-body{font-family:system-ui,sans-serif;max-width:36rem;margin:auto;padding:1rem}
-#login{flex-direction:column}
+:root{color-scheme:light dark;--card:#f0eef4;--accent:#7c4dbe}
+@media (prefers-color-scheme:dark){:root{--card:#26232d}}
+body{font-family:system-ui,sans-serif;max-width:40rem;margin:auto;padding:1rem}
 [hidden]{display:none!important}
-#log p{white-space:pre-wrap}
-form{display:flex;gap:.5rem}
-input{flex:1;padding:.6rem}
+#login{display:flex;flex-direction:column;gap:.5rem}
+#log{display:flex;flex-direction:column;gap:.5rem;height:55vh;overflow-y:auto;margin:1rem 0}
+#log p{white-space:pre-wrap;margin:0;padding:.6rem .9rem;border-radius:1rem;max-width:80%;background:var(--card);align-self:flex-start}
+#log p.me{align-self:flex-end;background:var(--accent);color:#fff}
+#f{display:flex;gap:.5rem}
+#f input{flex:1}
+input,button,select{font:inherit;padding:.5rem .8rem;border-radius:.6rem;border:1px solid #8886}
+#call,#f button{background:var(--accent);color:#fff}
+.bar{display:flex;gap:.5rem;flex-wrap:wrap;align-items:center}
 </style>
 <h1>Aria <small>(AI companion)</small></h1>
 <form id="login" hidden>
@@ -21,7 +27,11 @@ input{flex:1;padding:.6rem}
 <div id="app" hidden>
 <button id="logout" type="button">Log out</button> <button id="wipe" type="button">Delete my chats and memories</button>
 <span id="sure" hidden>This cannot be undone. <button id="yes" type="button">Yes, delete</button></span>
-<div id="log"></div>
+<div class="bar">
+<label>Voice <select id="voice"><option value="Aoede">Aoede (female)</option><option value="Kore">Kore (female)</option><option value="Puck">Puck (male)</option><option value="Charon">Charon (male)</option></select></label>
+<label>Style <select id="style"><option value="warm">Warm</option><option value="playful">Playful</option><option value="calm">Calm</option></select></label>
+</div>
+<div id="log" aria-live="polite"></div>
 <p><button id="call" type="button">Call</button> <span id="status"></span></p>
 <form id="f"><input id="m" maxlength="4000" autocomplete="off" required><button>Send</button></form>
 <details id="mem"><summary>Memories (reopen to refresh)</summary><ul id="list"></ul></details>
@@ -56,6 +66,12 @@ document.getElementById("login").onsubmit = async e => {
   else { sessionStorage.setItem("token", data.token); location.reload(); }
 };
 show();
+for (const id of ["voice", "style"]) {
+  const el = document.getElementById(id);
+  el.value = localStorage.getItem(id) || el.value;
+  el.onchange = () => localStorage.setItem(id, el.value);
+}
+const choice = id => document.getElementById(id).value;
 const callButton = document.getElementById("call"), status = document.getElementById("status");
 const worklet = `registerProcessor("mic", class extends AudioWorkletProcessor {
   constructor() { super(); this.buf = new Int16Array(640); this.n = 0; }
@@ -89,7 +105,7 @@ async function startCall() {
     if (call !== c) return c.stream.getTracks().forEach(t => t.stop());
     c.ws = new WebSocket(`ws://${location.host}/call`);
     c.ws.binaryType = "arraybuffer";
-    c.ws.onopen = () => c.ws.send(JSON.stringify({token}));
+    c.ws.onopen = () => c.ws.send(JSON.stringify({token, voice: choice("voice"), style: choice("style")}));
     c.ws.onclose = e => { if (call === c) endCall(e.reason || "Call ended. If unexpected, check the server window."); };
     c.ws.onmessage = e => {
       if (call !== c) return;
@@ -143,7 +159,9 @@ mem.ontoggle = () => { if (mem.open) loadMemories(); };
 const log = document.getElementById("log"), input = document.getElementById("m"), button = document.querySelector("#f button");
 function add(who, text) {
   const p = document.createElement("p");
-  p.textContent = who + ": " + text;
+  p.textContent = who === "Error" ? "Error: " + text : text;
+  if (who === "You") p.className = "me";
+  p.title = who;
   log.append(p);
   p.scrollIntoView();
 }
@@ -155,7 +173,7 @@ document.getElementById("f").onsubmit = async e => {
   const message = input.value;
   button.disabled = true;
   try {
-    const r = await api("/chat", {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify({message})});
+    const r = await api("/chat", {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify({message, style: choice("style")})});
     const data = await r.json();
     if (!r.ok) throw new Error(data.detail);
     add("You", message);

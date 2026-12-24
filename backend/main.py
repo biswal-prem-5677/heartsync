@@ -14,6 +14,7 @@ PAGE = Path(__file__).parent.parent / "web" / "index.html"
 
 class ChatIn(BaseModel):
     message: str = Field(min_length=1, max_length=4000)
+    style: str = "warm"
 
 
 @app.get("/")
@@ -77,7 +78,7 @@ def chat(body: ChatIn, tasks: BackgroundTasks, uid: str = Depends(auth.current_u
     if not limits.allow(uid, "chat"):
         raise HTTPException(429, "Daily message limit reached.")
     try:
-        answer = services.reply(services.history(uid), body.message, services.memories(uid))
+        answer = services.reply(services.history(uid), body.message, services.memories(uid), body.style)
         if not answer:
             raise ValueError("empty reply from model")
         message_id = services.save(uid, "user", body.message)
