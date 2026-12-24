@@ -26,3 +26,16 @@ def test_password_guessing_is_slowed(monkeypatch):
 
 def test_large_body_rejected():
     assert client.post("/login", content=b"x" * 50_000).status_code == 413
+
+
+def test_signup_needs_age_confirmation():
+    body = {"email": "new@example.com", "password": "longenough"}
+    assert client.post("/signup", json=body).status_code == 403
+
+
+def test_app_files_served_and_nothing_else():
+    for name in ("manifest.webmanifest", "icon-192.png", "privacy.html"):
+        assert client.get("/" + name).status_code == 200
+    assert client.get("/.env").status_code == 404
+    assert client.get("/health").status_code == 200
+    security.attempts.clear()

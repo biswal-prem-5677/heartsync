@@ -38,14 +38,20 @@ def tokens(session):
     return {"token": session.access_token, "refresh": session.refresh_token}
 
 
+class Signup(Login):
+    adult: bool = False
+
+
 @app.post("/signup")
-def signup(body: Login):
+def signup(body: Signup):
+    if not body.adult:
+        raise HTTPException(403, "You must confirm that you are 18 or older.")
     security.throttle("auth", 60)
     security.throttle(body.email.lower(), 5)
     if not auth.allowed(body.email):
         raise HTTPException(403, "Sign-up is by invitation only.")
     try:
-        session = auth.fresh_client().auth.sign_up(body.model_dump()).session
+        session = auth.fresh_client().auth.sign_up(body.model_dump(exclude={"adult"})).session
     except Exception:
         logging.exception("sign up failed")
         raise HTTPException(400, "Could not sign up.")
@@ -157,3 +163,13 @@ def chat(body: ChatIn, uid: str = Depends(auth.current_user)):
             extract(uid, body.message, saved[0])
 
     return StreamingResponse(stream(), media_type="text/plain; charset=utf-8", background=BackgroundTask(learn))
+
+
+FILES = {"manifest.webmanifest", "icon-192.png", "icon-512.png", "privacy.html"}
+
+
+@app.get("/{name}")
+def static_file(name: str):
+    if name not in FILES:
+        raise HTTPException(404)
+    return FileResponse(PAGE.parent / name)

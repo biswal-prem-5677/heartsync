@@ -2,6 +2,9 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>HeartSync</title>
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="icon" href="/icon-192.png">
+<meta name="theme-color" content="#7c4dbe">
 <style>
 :root{color-scheme:light dark;--bg:#faf9fc;--card:#eeeaf4;--text:#1d1a22;--accent:#7c4dbe}
 @media (prefers-color-scheme:dark){:root{--bg:#141218;--card:#26232d;--text:#eeeaf4}}
@@ -27,6 +30,8 @@ input,button,select{font:inherit;color:inherit;background:var(--card);border:1px
 <h1>HeartSync</h1><p>Aria is an AI companion, not a real person. For adults 18+.</p>
 <input id="email" type="email" placeholder="Email" autocomplete="email" required>
 <input id="password" type="password" placeholder="Password (8+ characters)" autocomplete="current-password" minlength="8" required>
+<label><input id="adult" type="checkbox"> I am 18 or older (needed to sign up)</label>
+<a href="/privacy.html" target="_blank">Privacy</a>
 <button class="main" value="login">Log in</button><button value="signup">Sign up</button>
 <span id="note" role="status"></span>
 </form>
@@ -97,7 +102,7 @@ document.getElementById("yes").onclick = async () => {
 document.getElementById("login").onsubmit = async e => {
   e.preventDefault();
   const action = e.submitter?.value || "login", note = document.getElementById("note");
-  const body = JSON.stringify({email: document.getElementById("email").value, password: document.getElementById("password").value});
+  const body = JSON.stringify({email: document.getElementById("email").value, password: document.getElementById("password").value, adult: document.getElementById("adult").checked});
   try {
     const r = await fetch("/" + action, {method: "POST", headers: {"Content-Type": "application/json"}, body});
     const data = await r.json();
