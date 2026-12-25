@@ -25,6 +25,13 @@ input,button,select{font:inherit;color:inherit;background:var(--card);border:1px
 #m{flex:1;min-width:0}
 .main{background:var(--accent);color:#fff}
 #status{flex:1}
+.avatar{width:2.4rem;height:2.4rem;border-radius:50%;background:var(--accent);color:#fff;display:grid;place-items:center}
+#presence,.time{font-size:.7rem;font-weight:400;opacity:.65}
+#log p{border-bottom-left-radius:.3rem}#log p.me{border-radius:1.1rem 1.1rem .3rem 1.1rem}
+.time{display:block;text-align:right;margin-top:.15rem}
+#log p img{display:block;max-width:100%;width:14rem;border-radius:.7rem;margin-top:.4rem}
+.dots::after{content:"●●●";letter-spacing:.2em;animation:blink 1s infinite alternate}
+@keyframes blink{from{opacity:.2}to{opacity:.8}}
 </style>
 <form id="login" hidden>
 <h1>HeartSync</h1><p>Aria is an AI companion, not a real person. For adults 18+.</p>
@@ -36,7 +43,7 @@ input,button,select{font:inherit;color:inherit;background:var(--card);border:1px
 <span id="note" role="status"></span>
 </form>
 <div id="app" hidden>
-<header><h1><span id="who">Aria</span> <small>(AI)</small></h1><button id="call" type="button" class="main">Call</button><button id="more" type="button">Menu</button></header>
+<header><span class="avatar">❤</span><h1><span id="who">Aria</span> <small>(AI)</small><div id="presence"></div></h1><button id="call" type="button" class="main">Call</button><button id="more" type="button">Menu</button></header>
 <div id="callbar" hidden><span id="status" role="status"></span></div>
 <div id="menu" hidden>
 <label>Name <input id="name" maxlength="20" placeholder="Aria"></label>
@@ -44,7 +51,8 @@ input,button,select{font:inherit;color:inherit;background:var(--card);border:1px
 <label>Style <select id="style"><option value="warm">Warm</option><option value="playful">Playful</option><option value="calm">Calm</option></select></label>
 <h3>What Aria remembers</h3><ul id="list"></ul>
 <p><small>Feeling unsafe? In India call 112, or Tele-MANAS on 14416. An AI is not a substitute for real help.</small></p>
-<button id="export" type="button">Download my data</button><button id="logout" type="button">Log out</button><button id="wipe" type="button">Delete chats and memories</button><button id="close" type="button">Delete account</button>
+<button id="export" type="button">Download my data</button><p><small>GIFs: Powered By GIPHY</small></p>
+<button id="logout" type="button">Log out</button><button id="wipe" type="button">Delete chats and memories</button><button id="close" type="button">Delete account</button>
 <p id="sure" hidden><span id="what"></span> This cannot be undone. <button id="yes" type="button">Yes, delete</button></p>
 </div>
 <div id="log" aria-live="polite"></div>
@@ -246,24 +254,59 @@ document.getElementById("more").onclick = () => {
   if (!menu.hidden) loadMemories();
 };
 const log = document.getElementById("log"), input = document.getElementById("m"), button = document.querySelector("#f button");
-function add(who, text) {
-  const p = document.createElement("p");
-  p.textContent = who === "Error" ? "Error: " + text : text;
+const gifs = new Map();
+let giphyKey = null;
+const hideTags = text => text.replace(/\[\s*GIF\s*:[^\]]*\]/gi, "").replace(/\[\s*(G(I(F(\s*:[^\]]*)?)?)?)?$/i, "").trim();
+async function findGif(query) {
+  giphyKey ??= api("/config").then(r => r.ok ? r.json() : {}).then(c => c.giphy_key || "").catch(() => "");
+  const key = await giphyKey;
+  if (!key) return null;
+  if (!gifs.has(query)) {
+    const url = "https://api.giphy.com/v1/gifs/search?" + new URLSearchParams({api_key: key, q: query.slice(0, 50), limit: 1, rating: "pg"});
+    gifs.set(query, fetch(url).then(r => r.json()).then(d => d.data?.[0]?.images?.fixed_width?.url || null).catch(() => null));
+  }
+  return gifs.get(query);
+}
+async function showGif(p, text) {
+  const query = /\[\s*GIF\s*:\s*([^\]]+)\]/i.exec(text)?.[1].trim();
+  if (!query) return;
+  const src = await findGif(query);
+  if (!src) {
+    if (!p.body.textContent) p.body.textContent = "(" + query + ")";
+    return;
+  }
+  const img = document.createElement("img");
+  img.alt = query + " (GIF, Powered By GIPHY)";
+  img.onload = () => log.scrollTop = log.scrollHeight;
+  img.src = src;
+  p.insertBefore(img, p.lastChild);
+}
+function add(who, text, at, gif = true) {
+  const p = document.createElement("p"), time = document.createElement("span");
+  p.body = document.createElement("span");
+  p.body.textContent = who === "Error" ? "Error: " + text : who === "You" ? text : hideTags(text);
+  time.className = "time";
+  time.textContent = (at ? new Date(at) : new Date()).toLocaleTimeString([], {hour: "numeric", minute: "2-digit"});
+  p.append(p.body, time);
   if (who === "You") p.className = "me";
   p.title = who;
   log.append(p);
-  p.scrollIntoView();
+  p.scrollIntoView({block: "end"});
+  if (gif && who === "Aria") showGif(p, text);
   return p;
 }
 if (token) api("/history").then(r => r.ok ? r.json() : Promise.reject())
-  .then(rows => rows.forEach(m => add(m.role === "user" ? "You" : "Aria", m.content)))
+  .then(rows => rows.forEach((m, i) => add(m.role === "user" ? "You" : "Aria", m.content, m.created_at, i >= rows.length - 10)))
   .catch(() => add("Error", "Could not load history"));
 document.getElementById("f").onsubmit = async e => {
   e.preventDefault();
   const message = input.value;
   button.disabled = true;
   input.value = "";
-  const mine = add("You", message), typing = add("Aria", companion() + " is typing…");
+  let full = "";
+  const mine = add("You", message), typing = add("Aria", "");
+  typing.body.className = "dots";
+  document.getElementById("presence").textContent = "typing…";
   try {
     const r = await api("/chat", {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify({message, style: choice("style"), offset: new Date().getTimezoneOffset(), name: companion()})});
     if (!r.ok) throw new Error((await r.json()).detail);
@@ -272,9 +315,16 @@ document.getElementById("f").onsubmit = async e => {
       const {done, value} = await reader.read();
       if (done) break;
       text += decoder.decode(value, {stream: true});
-      typing.textContent = text;
+      const shown = hideTags(text);
+      if (shown) {
+        typing.body.className = "";
+        typing.body.textContent = shown;
+      }
       typing.scrollIntoView({block: "end"});
+      full = text;
     }
+    typing.body.className = "";
+    showGif(typing, full);
   } catch (err) {
     mine.remove();
     typing.remove();
@@ -282,5 +332,6 @@ document.getElementById("f").onsubmit = async e => {
     add("Error", err.message);
   }
   button.disabled = false;
+  document.getElementById("presence").textContent = "";
 };
 </script>

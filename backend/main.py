@@ -1,4 +1,5 @@
 import logging
+import os
 from pathlib import Path
 
 from fastapi import Depends, FastAPI, Header, HTTPException, Request
@@ -96,6 +97,12 @@ class Memory(BaseModel):
 @app.patch("/memories/{memory_id}", status_code=204)
 def change_memory(memory_id: int, body: Memory, uid: str = Depends(auth.current_user)):
     services.edit_memory(uid, memory_id, body.content)
+
+
+@app.get("/config")
+def config(uid: str = Depends(auth.current_user)):
+    # GIPHY expects searches from the browser; its key identifies the app and is not a secret.
+    return {"giphy_key": os.getenv("GIPHY_API_KEY", "")}
 
 
 @app.get("/export")

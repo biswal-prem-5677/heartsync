@@ -15,7 +15,8 @@ script_hash = base64.b64encode(hashlib.sha256(re.search(r"<script>(.*?)</script>
 HEADERS = {
     "Content-Security-Policy": (
         f"default-src 'self'; script-src 'sha256-{script_hash}' blob:; worker-src blob:; "
-        "style-src 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'"
+        "style-src 'unsafe-inline'; connect-src 'self' https://api.giphy.com; img-src 'self' https://*.giphy.com; "
+        "frame-ancestors 'none'; base-uri 'none'; form-action 'self'"
     ),
     "X-Frame-Options": "DENY",
     "X-Content-Type-Options": "nosniff",

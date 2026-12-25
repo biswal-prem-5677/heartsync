@@ -18,3 +18,5 @@ services:
         sync: false
       - key: ALLOWED_EMAILS
         sync: false
+      - key: GIPHY_API_KEY
+        sync: false
