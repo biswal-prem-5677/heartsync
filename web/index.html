@@ -105,6 +105,10 @@ document.getElementById("login").onsubmit = async e => {
   e.preventDefault();
   const action = e.submitter?.value || "login", note = document.getElementById("note");
   const body = JSON.stringify({email: document.getElementById("email").value, password: document.getElementById("password").value, adult: document.getElementById("adult").checked});
+  const buttons = e.target.querySelectorAll("button");
+  if (buttons[0].disabled) return;
+  buttons.forEach(b => b.disabled = true);
+  note.textContent = "Please wait…";
   try {
     const r = await fetch("/" + action, {method: "POST", headers: {"Content-Type": "application/json"}, body});
     const data = await r.json();
@@ -114,6 +118,7 @@ document.getElementById("login").onsubmit = async e => {
   } catch {
     note.textContent = "Something went wrong. Please try again.";
   }
+  buttons.forEach(b => b.disabled = false);
 };
 show();
 for (const id of ["voice", "style", "name"]) {
