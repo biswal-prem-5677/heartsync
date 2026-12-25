@@ -1,5 +1,6 @@
 import base64
 import hashlib
+import os
 import re
 import time
 from collections import defaultdict, deque
@@ -46,3 +47,18 @@ def throttle(key, limit, window=60):
     if len(seen) >= limit:
         raise HTTPException(429, "Too many attempts. Wait a minute and try again.")
     seen.append(now)
+
+
+def client_ip(request):
+    # On Render, Cloudflare sets this header. X-Forwarded-For can be faked by the caller.
+    if os.getenv("RENDER") and request.headers.get("cf-connecting-ip"):
+        return request.headers["cf-connecting-ip"]
+    return request.client.host if request.client else "unknown"
+
+
+def guard_auth(request, email):
+    """Limit each caller first, so one flooder cannot use up everyone else's attempts."""
+    ip = client_ip(request)
+    throttle(("ip", ip), 20)
+    throttle(("pair", ip, email.lower()), 5)
+    throttle(("email", email.lower()), 30)

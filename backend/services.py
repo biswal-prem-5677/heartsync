@@ -8,7 +8,7 @@ from google import genai
 from google.genai import types
 from supabase import create_client
 
-from .companion import STYLES, SYSTEM_PROMPT
+from .companion import CLOSENESS, STYLES, SYSTEM_PROMPT
 
 load_dotenv()
 HISTORY_LIMIT = 20
@@ -99,7 +99,8 @@ def system_prompt(facts, style="warm", offset=0, name="Aria"):
     now = datetime.now(timezone.utc) - timedelta(minutes=max(-840, min(840, offset)))
     today = f"It is {now:%A, %d %B %Y, %H:%M} for the user. Work out whether dated plans are past or upcoming."
     persona = SYSTEM_PROMPT.replace("Aria", clean_name(name))
-    base = f"{persona}\n{STYLES.get(style, STYLES['warm'])}\n{today}"
+    closeness = next(text for minimum, text in CLOSENESS if len(facts) >= minimum)
+    base = f"{persona}\n{closeness}\n{STYLES.get(style, STYLES['warm'])}\n{today}"
     if not facts:
         return base
     listed = "\n".join(f"- {m['content']} (told on {str(m.get('created_at', ''))[:10]})" for m in facts)
