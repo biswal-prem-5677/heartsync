@@ -53,3 +53,33 @@ def test_edit_and_export_need_login():
     main.app.dependency_overrides.clear()
     assert client.patch("/memories/1", json={"content": "x"}).status_code == 401
     assert client.get("/export").status_code == 401
+
+
+def test_one_flooder_does_not_lock_others_out(monkeypatch):
+    security.attempts.clear()
+    monkeypatch.setenv("RENDER", "true")
+    monkeypatch.setenv("ALLOWED_EMAILS", "v@example.com")
+
+    def refuse():
+        raise ValueError
+
+    monkeypatch.setattr(auth, "fresh_client", refuse)
+
+    def login(ip, email="v@example.com"):
+        body = {"email": email, "password": "wrongpass"}
+        return client.post("/login", json=body, headers={"cf-connecting-ip": ip}).status_code
+
+    for n in range(100):
+        login("6.6.6.6", f"x{n}@example.com")
+        login("6.6.6.6")
+    assert login("6.6.6.6") == 429
+    assert login("7.7.7.7") == 401
+    security.attempts.clear()
+
+
+def test_romance_warms_up_with_familiarity():
+    from backend import services
+
+    assert "just getting to know" in services.system_prompt([])
+    assert "getting closer" in services.system_prompt([{"content": "a"}] * 5)
+    assert "know them well" in services.system_prompt([{"content": "a"}] * 20)

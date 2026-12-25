@@ -1,7 +1,7 @@
 import logging
 from pathlib import Path
 
-from fastapi import Depends, FastAPI, Header, HTTPException
+from fastapi import Depends, FastAPI, Header, HTTPException, Request
 from fastapi.responses import FileResponse, StreamingResponse
 from itertools import chain
 from starlette.background import BackgroundTask
@@ -44,11 +44,10 @@ class Signup(Login):
 
 
 @app.post("/signup")
-def signup(body: Signup):
+def signup(body: Signup, request: Request):
     if not body.adult:
         raise HTTPException(403, "You must confirm that you are 18 or older.")
-    security.throttle("auth", 60)
-    security.throttle(body.email.lower(), 5)
+    security.guard_auth(request, body.email)
     if not auth.allowed(body.email):
         raise HTTPException(403, "Sign-up is by invitation only.")
     try:
@@ -60,9 +59,8 @@ def signup(body: Signup):
 
 
 @app.post("/login")
-def login(body: Login):
-    security.throttle("auth", 60)
-    security.throttle(body.email.lower(), 5)
+def login(body: Login, request: Request):
+    security.guard_auth(request, body.email)
     if not auth.allowed(body.email):
         raise HTTPException(403, "This email is not invited.")
     try:
@@ -77,8 +75,8 @@ class Refresh(BaseModel):
 
 
 @app.post("/refresh")
-def refresh(body: Refresh):
-    security.throttle("refresh", 120)
+def refresh(body: Refresh, request: Request):
+    security.throttle(("refresh", security.client_ip(request)), 30)
     try:
         session = auth.fresh_client().auth.refresh_session(body.refresh).session
     except Exception:
