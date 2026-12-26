@@ -5,9 +5,9 @@ from collections import defaultdict
 from datetime import datetime
 from pathlib import Path
 
-from backend import services
+from backend import memory, services
 
-from .cases import CASES
+from .cases import CASES, NOISE
 from .store import Store
 
 PAUSE = 5  # seconds between model calls, to stay under free-tier limits
@@ -25,13 +25,17 @@ def with_retry(call, pause):
             time.sleep(pause * 6)
 
 
-def run_case(facts, question, pause):
+def run_case(facts, question, pause, noisy=False):
     store = Store()
     services.db = lambda: store
+    if noisy:  # unrelated facts, stored directly to save model calls
+        for fact in NOISE:
+            store.table("memories").insert({"user_id": "bench", "content": fact, "active": True}).execute()
     for fact in facts:
         message_id = services.save("bench", "user", fact)
         with_retry(lambda: services.remember("bench", fact, message_id), pause)
-    learned = services.memories("bench")
+    time.sleep(pause)
+    learned = with_retry(lambda: memory.recall("bench", question), 0)
     start = time.monotonic()
 
     def ask():
@@ -51,7 +55,7 @@ def main(pause=PAUSE, out=Path("benchmark/results")):
     results, totals = [], defaultdict(lambda: [0, 0])
     for number, (category, facts, question, check) in enumerate(CASES, 1):
         try:
-            reply, learned, delay = run_case(facts, question, pause)
+            reply, learned, delay = run_case(facts, question, pause, category == "needle")
             passed, error = bool(check(reply)), None
         except Exception as exc:
             reply, learned, delay, passed, error = "", [], None, None, f"{type(exc).__name__}: {exc}"[:200]

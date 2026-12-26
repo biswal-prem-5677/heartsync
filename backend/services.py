@@ -12,12 +12,7 @@ from .companion import CLOSENESS, STYLES, SYSTEM_PROMPT, TEXT_MODE, VOICE_MODE
 
 load_dotenv()
 HISTORY_LIMIT = 20
-MEMORY_LIMIT = 100
-EXTRACT_PROMPT = """List lasting facts that the user explicitly states about themselves in this message.
-Write each as a short sentence. Do not guess or infer. Skip passing moods, passwords, ID and payment numbers,
-and anything already in the known facts. Return an empty list if there is nothing new."""
-
-
+MEMORY_LIMIT = 300
 @lru_cache
 def db():
     return create_client(os.environ["SUPABASE_URL"], os.environ["SUPABASE_SECRET_KEY"])
@@ -46,8 +41,17 @@ def save(uid, role, content, channel="text"):
 
 
 def memories(uid):
-    rows = db().table("memories").select("id,content,created_at").eq("user_id", uid).order("id", desc=True).limit(MEMORY_LIMIT).execute().data
+    rows = db().table("memories").select("id,content,created_at").eq("user_id", uid).eq("active", True).order("id", desc=True).limit(MEMORY_LIMIT).execute().data
     return rows[::-1]
+
+
+def embeddings(uid):
+    rows = db().table("memories").select("id,embedding").eq("user_id", uid).eq("active", True).order("id", desc=True).limit(MEMORY_LIMIT).execute().data
+    return {r["id"]: r.get("embedding") for r in rows}
+
+
+def set_embedding(uid, memory_id, vector):
+    db().table("memories").update({"embedding": vector}).eq("user_id", uid).eq("id", memory_id).execute()
 
 
 def delete_memory(uid, memory_id):
@@ -55,7 +59,7 @@ def delete_memory(uid, memory_id):
 
 
 def edit_memory(uid, memory_id, content):
-    db().table("memories").update({"content": content}).eq("user_id", uid).eq("id", memory_id).execute()
+    db().table("memories").update({"content": content, "embedding": None}).eq("user_id", uid).eq("id", memory_id).execute()
 
 
 def delete_all(uid):
@@ -68,25 +72,32 @@ def model():
 
 
 def remember(uid, text, message_id):
-    known = "\n".join(m["content"] for m in memories(uid))
+    from .memory import PROMPT, Changes
+
+    facts = memories(uid)
+    known = "\n".join(f"{m['id']}: {m['content']}" for m in facts)
+    today = f"{datetime.now(timezone.utc):%A %Y-%m-%d}"
     result = llm().models.generate_content(
         model=model(),
-        contents=f"Today is {datetime.now(timezone.utc):%A %Y-%m-%d}. Write dates like 'Friday' as full dates.\n\nKnown facts:\n{known}\n\nMessage:\n{text}",
+        contents=f"Today is {today}. Write dates like 'Friday' as full dates.\n\nKnown facts:\n{known}\n\nMessage:\n{text}",
         config=types.GenerateContentConfig(
-            system_instruction=EXTRACT_PROMPT,
-            response_mime_type="application/json",
-            response_schema=list[str],
-        ),
+            system_instruction=PROMPT, response_mime_type="application/json", response_schema=Changes),
     )
+    changes = result.parsed
+    if not changes:
+        return
     key = lambda fact: "".join(ch for ch in fact.casefold() if not ch.isspace() and ch not in ".!?,")
-    seen = {key(m["content"]) for m in memories(uid)}
+    seen = {key(m["content"]) for m in facts}
     rows = []
-    for fact in result.parsed or []:
+    for fact in changes.add:
         if key(fact) not in seen:
             seen.add(key(fact))
-            rows.append({"user_id": uid, "content": fact, "source_message_id": message_id})
-    if rows:
-        db().table("memories").insert(rows).execute()
+            rows.append({"user_id": uid, "content": fact, "source_message_id": message_id, "active": True})
+    if not rows:
+        return  # never retire a fact without something newer to replace it
+    db().table("memories").insert(rows).execute()
+    for old in {m["id"] for m in facts} & set(changes.replaces):
+        db().table("memories").update({"active": False}).eq("user_id", uid).eq("id", old).execute()
 
 
 def clean_name(name):

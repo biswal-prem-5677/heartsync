@@ -7,6 +7,7 @@ from types import SimpleNamespace
 class Table:
     def __init__(self, rows, ids):
         self.rows, self.ids, self.filters, self.new, self.reverse, self.count = rows, ids, [], None, False, None
+        self.changes = None
 
     def select(self, *_):
         return self
@@ -27,7 +28,16 @@ class Table:
         self.new = rows if isinstance(rows, list) else [rows]
         return self
 
+    def update(self, changes):
+        self.changes = changes
+        return self
+
     def execute(self):
+        if self.changes is not None:
+            for row in self.rows:
+                if all(row.get(k) == v for k, v in self.filters):
+                    row.update(self.changes)
+            return SimpleNamespace(data=[])
         if self.new is not None:
             stamp = datetime.now(timezone.utc).isoformat()
             added = [{**row, "id": next(self.ids), "created_at": stamp} for row in self.new]

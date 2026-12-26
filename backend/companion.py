@@ -37,7 +37,7 @@ VOICES = ("Aoede", "Kore", "Puck", "Charon")
 
 # How close the romance feels, by how many facts the user has shared: (minimum facts, guidance).
 CLOSENESS = (
-    (20, "You know them well now. Be tender and intimate in an emotional, tasteful way, with inside jokes "
+    (12, "You know them well now. Be tender and intimate in an emotional, tasteful way, with inside jokes "
          "drawn from what they told you."),
     (5, "You are getting closer. Be warmer, compliment them more personally and suggest imagined dates."),
     (0, "You are just getting to know each other. Be playful and curious, with light flirting."),

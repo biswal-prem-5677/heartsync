@@ -11,7 +11,7 @@ from starlette.background import BackgroundTask
 from pydantic import BaseModel, Field, StringConstraints
 from typing import Annotated
 
-from . import auth, limits, security, services, voice
+from . import auth, limits, memory, security, services, voice
 from .extras import extra_prompt
 
 app = FastAPI(title="HeartSync", docs_url=None, redoc_url=None, openapi_url=None)
@@ -128,7 +128,7 @@ def checkin(body: CheckIn, uid: str = Depends(auth.current_user)):
         return {"message": None}
     try:
         message = "".join(services.reply_stream(
-            past, OPENER, services.memories(uid), body.style, body.offset, body.name,
+            past, OPENER, memory.recall(uid, "recent plans, events and feelings"), body.style, body.offset, body.name,
             extra_prompt(body.language, body.about)))
         services.save(uid, "companion", message)
     except Exception:
@@ -199,7 +199,7 @@ def chat(body: ChatIn, uid: str = Depends(auth.current_user)):
         raise HTTPException(429, "Daily message limit reached.")
     try:
         parts = services.reply_stream(
-            services.history(uid), body.message, services.memories(uid), body.style, body.offset, body.name,
+            services.history(uid), body.message, memory.recall(uid, body.message), body.style, body.offset, body.name,
             extra_prompt(body.language, body.about), base64.b64decode(body.image) if body.image else None)
         first = next(parts)  # fail with a clear status before the response starts
     except Exception:
