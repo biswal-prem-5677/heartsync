@@ -18,3 +18,8 @@ Proof of concept. Question to answer: does one AI companion stay consistent and 
 ## Limits
 - To host it, create a Render Blueprint from this repo (`render.yaml`). Only emails in `ALLOWED_EMAILS` can use a hosted copy.
 - Gemini's free tier may use prompts to improve Google's products. Send test data only.
+
+## Benchmark
+`python -m benchmark.run` scores memory recall, fact updates, honesty, languages, character, brevity and crisis handling
+against the real model, using only `GEMINI_API_KEY`. It never touches the database. Checks are keyword and script
+rules, so read the saved replies before trusting a single pass or fail.

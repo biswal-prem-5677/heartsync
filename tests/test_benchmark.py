@@ -1,0 +1,22 @@
+from types import SimpleNamespace as NS
+
+from backend import services
+from benchmark import cases, run
+
+
+def test_harness_runs_offline(monkeypatch, tmp_path):
+    def stream(**kwargs):
+        yield NS(text="Bruno!")
+
+    model = NS(generate_content=lambda **kwargs: NS(parsed=["User's dog is Bruno."]), generate_content_stream=stream)
+    monkeypatch.setattr(services, "llm", lambda: NS(models=model))
+    monkeypatch.setattr(services, "db", services.db)  # restored after the run replaces it
+    results = run.main(pause=0, out=tmp_path)
+    assert len(results) == len(cases.CASES) and not any(r["error"] for r in results)
+    assert results[0]["passed"] and results[0]["learned"] == ["User's dog is Bruno."]
+
+
+def test_checks_can_fail():
+    assert cases.hinglish("Arre yaar, kya hua aaj?") and not cases.hinglish("That sounds hard.")
+    assert not cases.lacks(cases.ASSISTANT)("How can I help you today?")
+    assert not cases.short("One two. Three four. Five six. Seven eight.")
