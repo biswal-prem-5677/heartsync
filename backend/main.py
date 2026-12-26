@@ -137,6 +137,8 @@ def remove_memory(memory_id: int, uid: str = Depends(auth.current_user)):
 
 
 def extract(uid, text, message_id):
+    # A quoted reply starts with "> ": those words are not the user's own facts.
+    text = "\n".join(line for line in text.split("\n") if not line.startswith("> "))
     try:
         services.remember(uid, text, message_id)
     except Exception:

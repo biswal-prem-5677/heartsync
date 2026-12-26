@@ -35,3 +35,10 @@ def test_call_history_and_saved_transcripts_are_clean(monkeypatch):
 def test_config_needs_login():
     main.app.dependency_overrides.clear()
     assert client.get("/config").status_code == 401
+
+
+def test_quoted_words_are_not_learned_as_facts(monkeypatch):
+    learned = []
+    monkeypatch.setattr(services, "remember", lambda uid, text, message_id: learned.append(text))
+    main.extract("u1", "> I love olives\nme too, and chess", 1)
+    assert learned == ["me too, and chess"]

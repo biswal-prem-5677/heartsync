@@ -41,6 +41,11 @@ header h1{flex:1;margin:0;font-size:1.05rem;line-height:1.25}header small{font-s
 #menu h3{margin:.5rem 0 0;font-size:.95rem}#menu p{margin:0;color:var(--soft)}
 #list{margin:0;padding:0;list-style:none}#list li{display:flex;flex-wrap:wrap;gap:.3rem;align-items:center;padding:.45rem 0;border-bottom:1px solid var(--line)}
 #list span,#list input{flex:1}#list button{padding:.2rem .6rem;font-size:.8rem}
+.quote{display:block;border-left:3px solid var(--accent);padding:.15rem .5rem;margin-bottom:.25rem;font-size:.82rem;color:var(--soft);background:#0000000f;border-radius:.3rem}
+.react{display:inline-block;margin-left:.4rem}
+#actions{display:flex;gap:.3rem;align-self:center}#actions button{padding:.25rem .7rem}
+#replybar{display:flex;gap:.5rem;align-items:center;padding:.4rem .9rem;background:var(--bar);font-size:.85rem}
+#replybar span{flex:1;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;color:var(--soft)}
 </style>
 <form id="login" hidden>
 <h1>HeartSync</h1><p>Aria is an AI companion, not a real person. For adults 18+.</p>
@@ -65,7 +70,8 @@ header h1{flex:1;margin:0;font-size:1.05rem;line-height:1.25}header small{font-s
 <p id="sure" hidden><span id="what"></span> This cannot be undone. <button id="yes" type="button">Yes, delete</button></p>
 </div>
 <div id="log" aria-live="polite"></div>
-<form id="f"><input id="m" maxlength="4000" autocomplete="off" placeholder="Message Aria" enterkeyhint="send" required><button class="main" aria-label="Send">➤</button></form>
+<div id="replybar" hidden><span id="quoting"></span><button id="cancelreply" type="button" aria-label="Cancel reply">✕</button></div>
+<form id="f"><input id="m" maxlength="3800" autocomplete="off" placeholder="Message Aria" enterkeyhint="send" required><button class="main" aria-label="Send">➤</button></form>
 </div>
 <script>
 let token = sessionStorage.getItem("token");
@@ -138,6 +144,7 @@ document.getElementById("login").onsubmit = async e => {
   buttons.forEach(b => b.disabled = false);
 };
 show();
+document.getElementById("cancelreply").onclick = () => setReply("");
 for (const id of ["voice", "style", "name"]) {
   const el = document.getElementById(id);
   el.value = localStorage.getItem(id) || el.value;
@@ -264,6 +271,54 @@ document.getElementById("more").onclick = () => {
 };
 const log = document.getElementById("log"), input = document.getElementById("m"), button = document.querySelector("#f button");
 const gifs = new Map();
+let replying = "";
+// Reactions are kept in this browser only.
+// The count tells identical messages apart.
+const reactionKey = p => {
+  const earlier = [...log.querySelectorAll("p")];
+  const nth = earlier.slice(0, earlier.indexOf(p)).filter(o => o.title === p.title && o.body.textContent === p.body.textContent).length;
+  return "react:" + p.title + ":" + nth + ":" + p.body.textContent.slice(0, 80);
+};
+function paintReaction(p) {
+  p.querySelector(".react")?.remove();
+  const emoji = localStorage.getItem(reactionKey(p));
+  if (!emoji) return;
+  const tag = document.createElement("span");
+  tag.className = "react";
+  tag.textContent = emoji;
+  p.append(tag);
+}
+function setReply(text) {
+  replying = text.replace(/\s+/g, " ").slice(0, 100);
+  document.getElementById("quoting").textContent = replying;
+  document.getElementById("replybar").hidden = !replying;
+}
+function showActions(p) {
+  document.getElementById("actions")?.remove();
+  if (!p.body.textContent) return;
+  const bar = document.createElement("div");
+  bar.id = "actions";
+  for (const label of ["❤️", "😂", "🔥", "Reply"]) {
+    const b = document.createElement("button");
+    b.type = "button";
+    b.textContent = label;
+    b.onclick = () => {
+      bar.remove();
+      if (label === "Reply") {
+        setReply(p.body.textContent);
+        document.getElementById("m").focus();
+        return;
+      }
+      const key = reactionKey(p);
+      if (localStorage.getItem(key) === label) localStorage.removeItem(key);
+      else localStorage.setItem(key, label);
+      paintReaction(p);
+    };
+    bar.append(b);
+  }
+  p.after(bar);
+  bar.scrollIntoView({block: "nearest"});
+}
 let lastDay = "";
 let giphyKey = null;
 const hideTags = text => text.replace(/\[\s*GIF\s*:[^\]]*\]/gi, "").replace(/\[\s*(G(I(F(\s*:[^\]]*)?)?)?)?$/i, "").trim();
@@ -294,10 +349,23 @@ async function showGif(p, text) {
 function add(who, text, at, gif = true) {
   const p = document.createElement("p"), time = document.createElement("span");
   p.body = document.createElement("span");
-  p.body.textContent = who === "Error" ? "Error: " + text : who === "You" ? text : hideTags(text);
+  const quoted = /^> (.*)\n([\s\S]*)$/.exec(text);
+  const said = quoted ? quoted[2] : text;
+  p.body.textContent = who === "Error" ? "Error: " + said : who === "You" ? said : hideTags(said);
   time.className = "time";
   time.textContent = (at ? new Date(at) : new Date()).toLocaleTimeString([], {hour: "numeric", minute: "2-digit"});
   p.append(p.body, time);
+  if (quoted) {
+    const q = document.createElement("span");
+    q.className = "quote";
+    q.textContent = quoted[1];
+    p.prepend(q);
+  }
+  if (who !== "Error") {
+    p.tabIndex = 0;
+    p.onclick = () => showActions(p);
+    p.onkeydown = e => { if (e.key === "Enter") showActions(p); };
+  }
   const day = (at ? new Date(at) : new Date()).toLocaleDateString([], {day: "numeric", month: "short", year: "numeric"});
   if (day !== lastDay) {
     const mark = document.createElement("div");
@@ -309,6 +377,7 @@ function add(who, text, at, gif = true) {
   if (who === "You") p.className = "me";
   p.title = who;
   log.append(p);
+  if (who !== "Error") paintReaction(p);
   p.scrollIntoView({block: "end"});
   if (gif && who === "Aria") showGif(p, text);
   return p;
@@ -318,7 +387,9 @@ if (token) api("/history").then(r => r.ok ? r.json() : Promise.reject())
   .catch(() => add("Error", "Could not load history"));
 document.getElementById("f").onsubmit = async e => {
   e.preventDefault();
-  const message = input.value;
+  const typed = input.value, quote = replying;
+  const message = quote ? `> ${quote}\n${typed}` : typed;
+  setReply("");
   button.disabled = true;
   input.value = "";
   let full = "";
@@ -346,7 +417,8 @@ document.getElementById("f").onsubmit = async e => {
   } catch (err) {
     mine.remove();
     typing.remove();
-    input.value = message;
+    input.value = typed;
+    setReply(quote);
     add("Error", err.message);
   }
   button.disabled = false;
