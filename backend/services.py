@@ -71,7 +71,7 @@ def remember(uid, text, message_id):
     known = "\n".join(m["content"] for m in memories(uid))
     result = llm().models.generate_content(
         model=model(),
-        contents=f"Known facts:\n{known}\n\nMessage:\n{text}",
+        contents=f"Today is {datetime.now(timezone.utc):%A %Y-%m-%d}. Write dates like 'Friday' as full dates.\n\nKnown facts:\n{known}\n\nMessage:\n{text}",
         config=types.GenerateContentConfig(
             system_instruction=EXTRACT_PROMPT,
             response_mime_type="application/json",
@@ -116,15 +116,17 @@ def voice_prompt(facts, style="warm", offset=0, name="Aria"):
     return f"{system_prompt(facts, style, offset, name)}\n\n{VOICE_MODE}"
 
 
-def reply_stream(past, text, facts, style="warm", offset=0, name="Aria"):
+def reply_stream(past, text, facts, style="warm", offset=0, name="Aria", extra="", image=None):
     contents = [
         {"role": "user" if m["role"] == "user" else "model", "parts": [{"text": m["content"]}]}
         for m in past + [{"role": "user", "content": text}]
     ]
+    if image:
+        contents[-1]["parts"].append({"inline_data": {"mime_type": "image/jpeg", "data": image}})
     result = llm().models.generate_content_stream(
         model=model(),
         contents=contents,
-        config=types.GenerateContentConfig(system_instruction=chat_prompt(facts, style, offset, name)),
+        config=types.GenerateContentConfig(system_instruction=f"{chat_prompt(facts, style, offset, name)}\n{extra}"),
     )
     for chunk in result:
         if chunk.text:

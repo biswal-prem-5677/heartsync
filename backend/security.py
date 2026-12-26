@@ -29,7 +29,7 @@ attempts = defaultdict(deque)
 
 async def protect(request, call_next):
     length = request.headers.get("content-length", "0")
-    if "transfer-encoding" in request.headers or not length.isdigit() or int(length) > MAX_BODY:
+    if "transfer-encoding" in request.headers or not length.isdigit() or int(length) > (1_100_000 if request.url.path == "/chat" else MAX_BODY):
         response = PlainTextResponse("Request too large.", 413)
     else:
         response = await call_next(request)

@@ -1,17 +1,20 @@
 import asyncio
 import logging
 import os
+import time
 
 from fastapi import WebSocket, WebSocketDisconnect
 from google.genai import types
 
 from . import auth, limits, services
 from .companion import VOICES
+from .extras import extra_prompt
 from .sanitize import for_voice
 
 
-def live_config(uid, voice="Aoede", style="warm", offset=0, name="Aria"):
+def live_config(uid, voice="Aoede", style="warm", offset=0, name="Aria", extra=""):
     prompt = services.voice_prompt(services.memories(uid), style, offset, name)
+    prompt += f"\n{extra}"
     voice = voice if voice in VOICES else VOICES[0]
     recent = "\n".join(f"{m['role']}: {for_voice(m['content'])}" for m in services.history(uid))
     if recent:
@@ -23,6 +26,9 @@ def live_config(uid, voice="Aoede", style="warm", offset=0, name="Aria"):
             prebuilt_voice_config=types.PrebuiltVoiceConfig(voice_name=voice))),
         input_audio_transcription=types.AudioTranscriptionConfig(),
         output_audio_transcription=types.AudioTranscriptionConfig(),
+        # How long a pause counts as "finished speaking". Lower replies sooner but may cut you off.
+        realtime_input_config=types.RealtimeInputConfig(automatic_activity_detection=types.AutomaticActivityDetection(
+            silence_duration_ms=int(os.getenv("CALL_SILENCE_MS", "500")))),
     )
 
 
@@ -51,6 +57,7 @@ async def uplink(ws, session):
 
 
 async def downlink(ws, session, uid, turn, saving):
+    heard = 0.0
     while True:
         async for message in session.receive():
             content = message.server_content
@@ -60,10 +67,14 @@ async def downlink(ws, session, uid, turn, saving):
                 await ws.send_json({"type": "clear"})
             if content.input_transcription and content.input_transcription.text:
                 turn["user"] += content.input_transcription.text
+                heard = time.monotonic()
             if content.output_transcription and content.output_transcription.text:
                 turn["companion"] += content.output_transcription.text
             for part in (content.model_turn.parts or []) if content.model_turn else []:
                 if part.inline_data:
+                    if heard:
+                        logging.warning("call reply delay %.1fs", time.monotonic() - heard)
+                        heard = 0.0
                     await ws.send_bytes(part.inline_data.data)
             if content.turn_complete:
                 said, answered = turn["user"].strip(), turn["companion"].strip()
@@ -98,7 +109,8 @@ async def call(ws: WebSocket):
     active.add(uid)
     turn, saving = {"user": "", "companion": ""}, set()
     try:
-        config = await asyncio.to_thread(live_config, uid, hello.get("voice"), hello.get("style"), int(hello.get("offset", 0)), str(hello.get("name", "")))
+        config = await asyncio.to_thread(live_config, uid, hello.get("voice"), hello.get("style"), int(hello.get("offset", 0)), str(hello.get("name", "")),
+                                         extra_prompt(str(hello.get("language", "")), hello.get("about", "")))
         model = os.getenv("GEMINI_LIVE_MODEL", "gemini-3.8-live")
         async with services.live_llm().aio.live.connect(model=model, config=config) as session:
             await ws.send_json({"type": "ready"})

@@ -1,4 +1,6 @@
+import base64
 import logging
+from datetime import datetime, timedelta, timezone
 import os
 from pathlib import Path
 
@@ -10,6 +12,7 @@ from pydantic import BaseModel, Field, StringConstraints
 from typing import Annotated
 
 from . import auth, limits, security, services, voice
+from .extras import extra_prompt
 
 app = FastAPI(title="HeartSync", docs_url=None, redoc_url=None, openapi_url=None)
 app.middleware("http")(security.protect)
@@ -22,6 +25,9 @@ class ChatIn(BaseModel):
     style: str = "warm"
     offset: int = 0
     name: str = Field("Aria", max_length=20)
+    language: str = Field("auto", max_length=10)
+    about: str = Field("", max_length=600)
+    image: str = Field("", max_length=1_000_000, pattern=r"^[A-Za-z0-9+/=]*$")
 
 
 @app.get("/")
@@ -99,6 +105,38 @@ def change_memory(memory_id: int, body: Memory, uid: str = Depends(auth.current_
     services.edit_memory(uid, memory_id, body.content)
 
 
+class CheckIn(BaseModel):
+    style: str = "warm"
+    offset: int = 0
+    name: str = Field("Aria", max_length=20)
+    language: str = Field("auto", max_length=10)
+    about: str = Field("", max_length=600)
+
+
+OPENER = ("(The user just opened the app after a while. Greet them first in one short, warm, playful message, "
+          "using something you know if it fits. No guilt and no remarks about how long they were away.)")
+
+
+@app.post("/checkin")
+def checkin(body: CheckIn, uid: str = Depends(auth.current_user)):
+    past = services.history(uid)
+    if past:
+        last = datetime.fromisoformat(past[-1]["created_at"].replace("Z", "+00:00"))
+        if datetime.now(timezone.utc) - last < timedelta(hours=12):
+            return {"message": None}
+    if not limits.allow(uid, "chat"):
+        return {"message": None}
+    try:
+        message = "".join(services.reply_stream(
+            past, OPENER, services.memories(uid), body.style, body.offset, body.name,
+            extra_prompt(body.language, body.about)))
+        services.save(uid, "companion", message)
+    except Exception:
+        failed(uid)
+        return {"message": None}
+    return {"message": message}
+
+
 @app.get("/config")
 def config(uid: str = Depends(auth.current_user)):
     # GIPHY expects searches from the browser; its key identifies the app and is not a secret.
@@ -161,7 +199,8 @@ def chat(body: ChatIn, uid: str = Depends(auth.current_user)):
         raise HTTPException(429, "Daily message limit reached.")
     try:
         parts = services.reply_stream(
-            services.history(uid), body.message, services.memories(uid), body.style, body.offset, body.name)
+            services.history(uid), body.message, services.memories(uid), body.style, body.offset, body.name,
+            extra_prompt(body.language, body.about), base64.b64decode(body.image) if body.image else None)
         first = next(parts)  # fail with a clear status before the response starts
     except Exception:
         failed(uid)

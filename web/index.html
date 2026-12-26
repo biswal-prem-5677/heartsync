@@ -63,6 +63,9 @@ header h1{flex:1;margin:0;font-size:1.05rem;line-height:1.25}header small{font-s
 <label>Name <input id="name" maxlength="20" placeholder="Aria"></label>
 <label>Voice <select id="voice"><option value="Aoede">Aoede (female)</option><option value="Kore">Kore (female)</option><option value="Puck">Puck (male)</option><option value="Charon">Charon (male)</option></select></label>
 <label>Style <select id="style"><option value="warm">Warm</option><option value="playful">Playful</option><option value="calm">Calm</option></select></label>
+<label>Language <select id="language"><option value="auto">Auto</option><option value="english">English</option><option value="hinglish">Hinglish</option><option value="hindi">Hindi</option><option value="odia">Odia</option></select></label>
+<textarea id="about" rows="3" maxlength="600" placeholder="Our story: how we met, pet names, what she is like"></textarea>
+<label><span>Aria can message first</span><input id="checkin" type="checkbox"></label>
 <h3>What Aria remembers</h3><ul id="list"></ul>
 <p><small>Feeling unsafe? In India call 112, or Tele-MANAS on 14416. An AI is not a substitute for real help.</small></p>
 <button id="export" type="button">Download my data</button><p><small>GIFs: Powered By GIPHY</small></p>
@@ -71,7 +74,7 @@ header h1{flex:1;margin:0;font-size:1.05rem;line-height:1.25}header small{font-s
 </div>
 <div id="log" aria-live="polite"></div>
 <div id="replybar" hidden><span id="quoting"></span><button id="cancelreply" type="button" aria-label="Cancel reply">✕</button></div>
-<form id="f"><input id="m" maxlength="3800" autocomplete="off" placeholder="Message Aria" enterkeyhint="send" required><button class="main" aria-label="Send">➤</button></form>
+<form id="f"><input id="m" maxlength="3800" autocomplete="off" placeholder="Message Aria" enterkeyhint="send" required><button class="main" aria-label="Send">➤</button><button id="attach" type="button" aria-label="Send a photo">📷</button><input id="photo" type="file" accept="image/*" hidden></form>
 </div>
 <script>
 let token = sessionStorage.getItem("token");
@@ -145,13 +148,39 @@ document.getElementById("login").onsubmit = async e => {
 };
 show();
 document.getElementById("cancelreply").onclick = () => setReply("");
-for (const id of ["voice", "style", "name"]) {
+for (const id of ["voice", "style", "name", "language", "about"]) {
   const el = document.getElementById(id);
   el.value = localStorage.getItem(id) || el.value;
   el.onchange = () => { localStorage.setItem(id, el.value); rename(); };
 }
 const choice = id => document.getElementById(id).value;
 const companion = () => choice("name").trim() || "Aria";
+const prefs = () => ({voice: choice("voice"), style: choice("style"), name: companion(), language: choice("language"),
+  about: choice("about"), offset: new Date().getTimezoneOffset()});
+let image = "";
+const picker = document.getElementById("photo"), attach = document.getElementById("attach");
+attach.onclick = () => picker.click();
+picker.onchange = async () => {
+  if (!picker.files[0]) return;
+  try {
+    const bitmap = await createImageBitmap(picker.files[0]), scale = Math.min(1, 1024 / Math.max(bitmap.width, bitmap.height));
+    const canvas = document.createElement("canvas");
+    canvas.width = bitmap.width * scale;
+    canvas.height = bitmap.height * scale;
+    canvas.getContext("2d").drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+    image = canvas.toDataURL("image/jpeg", 0.8).split(",")[1];
+    attach.textContent = "✅";
+    const m = document.getElementById("m");
+    if (!m.value) m.value = "📷 Look at this";
+    m.focus();
+  } catch {
+    add("Error", "Could not read that photo.");
+  }
+  picker.value = "";
+};
+const checkbox = document.getElementById("checkin");
+checkbox.checked = localStorage.getItem("checkin") === "yes";
+checkbox.onchange = () => localStorage.setItem("checkin", checkbox.checked ? "yes" : "no");
 function rename() {
   document.getElementById("who").textContent = companion();
   document.getElementById("m").placeholder = "Message " + companion();
@@ -201,7 +230,7 @@ async function startCall() {
     await api("/memories"); // renews an expired login before the call
     c.ws = new WebSocket(`${location.protocol === "https:" ? "wss" : "ws"}://${location.host}/call`);
     c.ws.binaryType = "arraybuffer";
-    c.ws.onopen = () => c.ws.send(JSON.stringify({token, voice: choice("voice"), style: choice("style"), offset: new Date().getTimezoneOffset(), name: companion()}));
+    c.ws.onopen = () => c.ws.send(JSON.stringify({token, ...prefs()}));
     c.ws.onclose = e => { if (call === c) endCall(e.reason || "Call ended. If unexpected, check the server window."); };
     c.ws.onmessage = e => {
       if (call !== c) return;
@@ -269,7 +298,7 @@ document.getElementById("more").onclick = () => {
   menu.hidden = !menu.hidden;
   if (!menu.hidden) loadMemories();
 };
-const log = document.getElementById("log"), input = document.getElementById("m"), button = document.querySelector("#f button");
+const log = document.getElementById("log"), input = document.getElementById("m"), button = document.querySelector("#f button.main");
 const gifs = new Map();
 let replying = "";
 // Reactions are kept in this browser only.
@@ -382,8 +411,14 @@ function add(who, text, at, gif = true) {
   if (gif && who === "Aria") showGif(p, text);
   return p;
 }
-if (token) api("/history").then(r => r.ok ? r.json() : Promise.reject())
-  .then(rows => rows.forEach((m, i) => add(m.role === "user" ? "You" : "Aria", m.content, m.created_at, i >= rows.length - 10)))
+if (token) Promise.resolve().then(() => api("/history")).then(r => r.ok ? r.json() : Promise.reject())
+  .then(rows => rows.forEach((m, i) => add(m.role === "user" ? "You" : "Aria", m.content, m.created_at, i >= rows.length - 10))
+  .then(async () => {
+    if (localStorage.getItem("checkin") !== "yes") return;
+    const r = await api("/checkin", {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify(prefs())});
+    const data = r.ok ? await r.json() : {};
+    if (data.message) add("Aria", data.message);
+  }))
   .catch(() => add("Error", "Could not load history"));
 document.getElementById("f").onsubmit = async e => {
   e.preventDefault();
@@ -397,7 +432,7 @@ document.getElementById("f").onsubmit = async e => {
   typing.body.className = "dots";
   document.getElementById("presence").textContent = "typing…";
   try {
-    const r = await api("/chat", {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify({message, style: choice("style"), offset: new Date().getTimezoneOffset(), name: companion()})});
+    const r = await api("/chat", {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify({message, image, ...prefs()})});
     if (!r.ok) throw new Error((await r.json()).detail);
     const reader = r.body.getReader(), decoder = new TextDecoder();
     for (let text = "";;) {
@@ -414,6 +449,8 @@ document.getElementById("f").onsubmit = async e => {
     }
     typing.body.className = "";
     showGif(typing, full);
+    image = "";
+    attach.textContent = "📷";
   } catch (err) {
     mine.remove();
     typing.remove();
