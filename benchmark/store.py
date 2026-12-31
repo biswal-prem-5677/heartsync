@@ -16,6 +16,10 @@ class Table:
         self.filters.append((key, value))
         return self
 
+    def is_(self, key, _):
+        self.filters.append((key, None))
+        return self
+
     def order(self, _, desc=False):
         self.reverse = desc
         return self
@@ -49,7 +53,7 @@ class Table:
 
 class Store:
     def __init__(self):
-        self.tables, self.ids = {"messages": [], "memories": []}, itertools.count(1)
+        self.tables, self.ids = {"messages": [], "memories": [], "conversations": []}, itertools.count(1)
 
     def table(self, name):
         return Table(self.tables[name], self.ids)

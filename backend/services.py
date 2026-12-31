@@ -30,13 +30,16 @@ def live_llm():
     return genai.Client(api_key=os.environ["GEMINI_API_KEY"], http_options=types.HttpOptions(api_version=version))
 
 
-def history(uid, limit=HISTORY_LIMIT):
-    rows = db().table("messages").select("role,content,created_at").eq("user_id", uid).order("id", desc=True).limit(limit).execute().data
+def history(uid, limit=HISTORY_LIMIT, chat=None):
+    query = db().table("messages").select("role,content,created_at").eq("user_id", uid)
+    if chat != "all":
+        query = query.eq("conversation_id", chat) if chat else query.is_("conversation_id", "null")
+    rows = query.order("id", desc=True).limit(limit).execute().data
     return rows[::-1]
 
 
-def save(uid, role, content, channel="text"):
-    row = {"user_id": uid, "role": role, "content": content, "channel": channel}
+def save(uid, role, content, channel="text", chat=None):
+    row = {"user_id": uid, "role": role, "content": content, "channel": channel, "conversation_id": chat}
     return db().table("messages").insert(row).execute().data[0]["id"]
 
 
@@ -63,6 +66,7 @@ def edit_memory(uid, memory_id, content):
 
 
 def delete_all(uid):
+    db().table("conversations").delete().eq("user_id", uid).execute()
     db().table("memories").delete().eq("user_id", uid).execute()
     db().table("messages").delete().eq("user_id", uid).execute()
 

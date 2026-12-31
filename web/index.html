@@ -59,6 +59,11 @@ header,#callbar,#log,#f{position:relative;z-index:1}header{z-index:2}#menu{z-ind
 @keyframes sway{to{transform:rotate(14deg) scale(1.06)}}
 .still #petals{display:none}.still .blossom{animation:none}
 @media (prefers-reduced-motion:reduce){#petals{display:none}.blossom{animation:none}}
+#chats{position:absolute;top:3.9rem;left:0;bottom:0;width:min(19rem,88%);z-index:3;overflow-y:auto;padding:1rem;background:var(--bar);box-shadow:.5rem 0 2rem #0005;display:flex;flex-direction:column;gap:.5rem}
+#chatlist{list-style:none;margin:0;padding:0}#chatlist li{display:flex;gap:.3rem;margin-bottom:.3rem}
+#chatlist .open{flex:1;min-width:0;text-align:left;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+#chatlist .current{background:var(--out);border-color:var(--accent)}
+header button{padding:.5rem .75rem}
 </style>
 <form id="login" hidden>
 <h1>HeartSync</h1><p>Aria is an AI companion, not a real person. For adults 18+.</p>
@@ -70,7 +75,8 @@ header,#callbar,#log,#f{position:relative;z-index:1}header{z-index:2}#menu{z-ind
 <span id="note" role="status"></span>
 </form>
 <div id="app" hidden>
-<header><span class="avatar">❤</span><h1><span id="who">Aria</span> <small>(AI)</small><div id="presence"></div></h1><button id="call" type="button" class="main">Call</button><button id="more" type="button">Menu</button></header>
+<header><span class="avatar">❤</span><h1><span id="who">Aria</span> <small>(AI)</small><div id="presence"></div></h1><button id="call" type="button" class="main">Call</button><button id="chatsbtn" type="button">Chats</button><button id="more" type="button">Menu</button></header>
+<div id="chats" hidden><button id="newchat" type="button" class="main">+ New chat</button><ul id="chatlist"></ul></div>
 <div id="callbar" hidden><span id="status" role="status"></span></div>
 <div id="menu" hidden>
 <label>Name <input id="name" maxlength="20" placeholder="Aria"></label>
@@ -203,7 +209,49 @@ for (const id of ["voice", "style", "name", "language", "about"]) {
 }
 const choice = id => document.getElementById(id).value;
 const companion = () => choice("name").trim() || "Aria";
-const prefs = () => ({voice: choice("voice"), style: choice("style"), name: companion(), language: choice("language"),
+const chatId = Number(localStorage.getItem("chat")) || null;
+function openChat(id) {
+  if (id) localStorage.setItem("chat", id);
+  else localStorage.removeItem("chat");
+  location.reload();
+}
+async function loadChats() {
+  const list = document.getElementById("chatlist"), r = await api("/chats");
+  if (!r.ok) { list.textContent = "Could not load chats"; return; }
+  list.replaceChildren(...[...(await r.json()), {id: null, title: "Main chat"}].map(c => {
+    const li = document.createElement("li"), open = document.createElement("button");
+    open.textContent = c.title;
+    open.className = "open" + (c.id === chatId ? " current" : "");
+    open.onclick = () => openChat(c.id);
+    li.append(open);
+    if (c.id) {
+      const del = document.createElement("button");
+      del.textContent = "✕";
+      del.setAttribute("aria-label", "Delete chat " + c.title);
+      // a second tap confirms
+      del.onclick = async () => {
+        if (del.textContent === "✕") { del.textContent = "Delete?"; return; }
+        const gone = await api("/chats/" + c.id, {method: "DELETE"});
+        if (!gone.ok) del.textContent = "Failed";
+        else if (c.id === chatId) openChat(null);
+        else loadChats();
+      };
+      li.append(del);
+    }
+    return li;
+  }));
+}
+document.getElementById("chatsbtn").onclick = () => {
+  const panel = document.getElementById("chats");
+  panel.hidden = !panel.hidden;
+  document.getElementById("menu").hidden = true;
+  if (!panel.hidden) loadChats();
+};
+document.getElementById("newchat").onclick = async () => {
+  const r = await api("/chats", {method: "POST"});
+  if (r.ok) openChat((await r.json()).id);
+};
+const prefs = () => ({chat: chatId,voice: choice("voice"), style: choice("style"), name: companion(), language: choice("language"),
   about: choice("about"), offset: new Date().getTimezoneOffset()});
 let image = "";
 const picker = document.getElementById("photo"), attach = document.getElementById("attach");
@@ -459,7 +507,7 @@ function add(who, text, at, gif = true) {
   if (gif && who === "Aria") showGif(p, text);
   return p;
 }
-if (token) Promise.resolve().then(() => api("/history")).then(r => r.ok ? r.json() : Promise.reject())
+if (token) Promise.resolve().then(() => api("/history" + (localStorage.getItem("chat") ? "?chat=" + localStorage.getItem("chat") : ""))).then(r => r.status === 404 ? (openChat(null), []) : r.ok ? r.json() : Promise.reject())
   .then(rows => rows.forEach((m, i) => add(m.role === "user" ? "You" : "Aria", m.content, m.created_at, i >= rows.length - 10)))
   .then(async () => {
     if (localStorage.getItem("checkin") !== "yes") return;

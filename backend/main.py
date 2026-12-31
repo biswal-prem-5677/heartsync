@@ -11,11 +11,12 @@ from starlette.background import BackgroundTask
 from pydantic import BaseModel, Field, StringConstraints
 from typing import Annotated
 
-from . import auth, limits, memory, security, services, voice
+from . import auth, chats, limits, memory, security, services, voice
 from .extras import extra_prompt
 
 app = FastAPI(title="HeartSync", docs_url=None, redoc_url=None, openapi_url=None)
 app.middleware("http")(security.protect)
+app.include_router(chats.router)
 app.add_api_websocket_route("/call", voice.call)
 PAGE = Path(__file__).parent.parent / "web" / "index.html"
 
@@ -25,6 +26,7 @@ class ChatIn(BaseModel):
     style: str = "warm"
     offset: int = 0
     name: str = Field("Aria", max_length=20)
+    chat: int | None = None
     language: str = Field("auto", max_length=10)
     about: str = Field("", max_length=600)
     image: str = Field("", max_length=1_000_000, pattern=r"^[A-Za-z0-9+/=]*$")
@@ -92,8 +94,8 @@ def refresh(body: Refresh, request: Request):
 
 
 @app.get("/history")
-def get_history(uid: str = Depends(auth.current_user)):
-    return services.history(uid, 200)
+def get_history(chat: int | None = None, uid: str = Depends(auth.current_user)):
+    return services.history(uid, 200, **chats.options(uid, chat))
 
 
 class Memory(BaseModel):
@@ -109,6 +111,7 @@ class CheckIn(BaseModel):
     style: str = "warm"
     offset: int = 0
     name: str = Field("Aria", max_length=20)
+    chat: int | None = None
     language: str = Field("auto", max_length=10)
     about: str = Field("", max_length=600)
 
@@ -119,7 +122,8 @@ OPENER = ("(The user just opened the app after a while. Greet them first in one 
 
 @app.post("/checkin")
 def checkin(body: CheckIn, uid: str = Depends(auth.current_user)):
-    past = services.history(uid)
+    where = chats.options(uid, body.chat)
+    past = services.history(uid, **where)
     if past:
         last = datetime.fromisoformat(past[-1]["created_at"].replace("Z", "+00:00"))
         if datetime.now(timezone.utc) - last < timedelta(hours=12):
@@ -130,7 +134,7 @@ def checkin(body: CheckIn, uid: str = Depends(auth.current_user)):
         message = "".join(services.reply_stream(
             past, OPENER, memory.recall(uid, "recent plans, events and feelings"), body.style, body.offset, body.name,
             extra_prompt(body.language, body.about)))
-        services.save(uid, "companion", message)
+        services.save(uid, "companion", message, **where)
     except Exception:
         failed(uid)
         return {"message": None}
@@ -145,7 +149,7 @@ def config(uid: str = Depends(auth.current_user)):
 
 @app.get("/export")
 def export(uid: str = Depends(auth.current_user)):
-    return {"messages": services.history(uid, 1000), "memories": services.memories(uid)}
+    return {"messages": services.history(uid, 1000, chat="all"), "memories": services.memories(uid)}
 
 
 @app.delete("/data", status_code=204)
@@ -197,9 +201,10 @@ def failed(uid):
 def chat(body: ChatIn, uid: str = Depends(auth.current_user)):
     if not limits.allow(uid, "chat"):
         raise HTTPException(429, "Daily message limit reached.")
+    where = chats.options(uid, body.chat)
     try:
         parts = services.reply_stream(
-            services.history(uid), body.message, memory.recall(uid, body.message), body.style, body.offset, body.name,
+            services.history(uid, **where), body.message, memory.recall(uid, body.message), body.style, body.offset, body.name,
             extra_prompt(body.language, body.about), base64.b64decode(body.image) if body.image else None)
         first = next(parts)  # fail with a clear status before the response starts
     except Exception:
@@ -213,8 +218,10 @@ def chat(body: ChatIn, uid: str = Depends(auth.current_user)):
             for part in chain([first], parts):
                 answer += part
                 yield part
-            saved.append(services.save(uid, "user", body.message))
-            services.save(uid, "companion", answer)
+            saved.append(services.save(uid, "user", body.message, **where))
+            services.save(uid, "companion", answer, **where)
+            if where:
+                chats.name_from(uid, body.chat, body.message)
         except Exception:
             failed(uid)
             raise
