@@ -64,6 +64,16 @@ header,#callbar,#log,#f{position:relative;z-index:1}header{z-index:2}#menu{z-ind
 #chatlist .open{flex:1;min-width:0;text-align:left;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
 #chatlist .current{background:var(--out);border-color:var(--accent)}
 header button{padding:.5rem .75rem}
+@media (min-width:900px){
+#app{display:grid;max-width:none;grid-template-columns:18rem minmax(0,1fr);grid-template-rows:auto auto minmax(0,1fr) auto auto}
+#app>#chats,#app>#chats[hidden]{display:flex!important;position:static;width:auto;grid-column:1;grid-row:1/-1;box-shadow:none;border-right:1px solid var(--line)}
+#app>header{grid-column:2;grid-row:1}#app>#callbar{grid-column:2;grid-row:2}#app>#log{grid-column:2;grid-row:3}
+#app>#replybar{grid-column:2;grid-row:4}#app>#f{grid-column:2;grid-row:5}
+#chatsbtn{display:none}
+#log{padding-inline:max(1.5rem,calc((100% - 56rem)/2))}#f{padding-inline:max(1.5rem,calc((100% - 56rem)/2))}
+#log p{max-width:72%}
+#app>.blossom.b{left:16rem}
+}
 </style>
 <form id="login" hidden>
 <h1>HeartSync</h1><p>Aria is an AI companion, not a real person. For adults 18+.</p>
@@ -247,6 +257,9 @@ document.getElementById("chatsbtn").onclick = () => {
   document.getElementById("menu").hidden = true;
   if (!panel.hidden) loadChats();
 };
+const wide = matchMedia("(min-width: 900px)");
+if (token && wide.matches) Promise.resolve().then(loadChats);
+wide.onchange = () => { if (token && wide.matches) loadChats(); };
 document.getElementById("newchat").onclick = async () => {
   const r = await api("/chats", {method: "POST"});
   if (r.ok) openChat((await r.json()).id);
