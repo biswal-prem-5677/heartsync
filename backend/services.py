@@ -8,7 +8,7 @@ from google import genai
 from google.genai import types
 from supabase import create_client
 
-from .companion import CLOSENESS, STYLES, SYSTEM_PROMPT, TEXT_MODE, VOICE_MODE
+from .companion import CLOSENESS, STYLES, SYSTEM_PROMPT, ROMANCE, TEXT_MODE, VOICE_MODE
 
 load_dotenv()
 HISTORY_LIMIT = 20
@@ -120,11 +120,11 @@ def system_prompt(facts, style="warm", offset=0, name="Aria"):
 
 
 def chat_prompt(facts, style="warm", offset=0, name="Aria"):
-    return f"{system_prompt(facts, style, offset, name)}\n\n{TEXT_MODE}"
+    return f"{system_prompt(facts, style, offset, name)}\n\n{ROMANCE}\n\n{TEXT_MODE}"
 
 
 def voice_prompt(facts, style="warm", offset=0, name="Aria"):
-    return f"{system_prompt(facts, style, offset, name)}\n\n{VOICE_MODE}"
+    return f"{system_prompt(facts, style, offset, name)}\n\n{ROMANCE}\n\n{VOICE_MODE}"
 
 
 def reply_stream(past, text, facts, style="warm", offset=0, name="Aria", extra="", image=None):

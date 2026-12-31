@@ -42,3 +42,8 @@ def test_quoted_words_are_not_learned_as_facts(monkeypatch):
     monkeypatch.setattr(services, "remember", lambda uid, text, message_id: learned.append(text))
     main.extract("u1", "> I love olives\nme too, and chess", 1)
     assert learned == ["me too, and chess"]
+
+
+def test_both_modes_are_romantic_not_formal():
+    for prompt in (services.chat_prompt([]), services.voice_prompt([])):
+        assert 'say "tum", never "aap"' in prompt and "not a helper, teacher or translator" in prompt
