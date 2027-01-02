@@ -11,9 +11,7 @@ from . import services
 TOP, NEWEST = 12, 4
 PROMPT = """From the user's message, extract changes to what is known about them.
 add: lasting facts the user explicitly states about themselves, each a short sentence. Do not guess or infer.
-Keep only what a partner would want to remember weeks later: their life, people, likes, plans and feelings that last.
-Skip passing moods, remarks about this app, the AI or testing, requests made to you, things just sent or about to be
-sent, passwords, ID and payment numbers, and anything already known. Most messages add nothing.
+Skip passing moods, passwords, ID and payment numbers, and anything already known.
 replaces: ids of known facts that this message shows are no longer true. An added fact must say what is true now."""
 
 

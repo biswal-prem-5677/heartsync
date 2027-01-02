@@ -25,7 +25,9 @@ class ChatIn(BaseModel):
     message: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=4000)]
     style: str = "warm"
     offset: int = 0
-    name: str = Field("Aria", max_length=20)
+    name: str = Field("", max_length=20)
+    who: str = Field("aria", max_length=10)
+    age: str = Field("25-34", max_length=6)
     chat: int | None = None
     language: str = Field("auto", max_length=10)
     about: str = Field("", max_length=600)
@@ -110,7 +112,9 @@ def change_memory(memory_id: int, body: Memory, uid: str = Depends(auth.current_
 class CheckIn(BaseModel):
     style: str = "warm"
     offset: int = 0
-    name: str = Field("Aria", max_length=20)
+    name: str = Field("", max_length=20)
+    who: str = Field("aria", max_length=10)
+    age: str = Field("25-34", max_length=6)
     chat: int | None = None
     language: str = Field("auto", max_length=10)
     about: str = Field("", max_length=600)
@@ -133,7 +137,7 @@ def checkin(body: CheckIn, uid: str = Depends(auth.current_user)):
     try:
         message = "".join(services.reply_stream(
             past, OPENER, memory.recall(uid, "recent plans, events and feelings"), body.style, body.offset, body.name,
-            extra_prompt(body.language, body.about)))
+            extra_prompt(body.language, body.about), **cast(body)))
         services.save(uid, "companion", message, **where)
     except Exception:
         failed(uid)
@@ -197,6 +201,11 @@ def failed(uid):
     limits.refund(uid, "chat")
 
 
+def cast(body):
+    chosen = {"who": body.who, "age": body.age}
+    return {} if chosen == {"who": "aria", "age": "25-34"} else chosen
+
+
 @app.post("/chat")
 def chat(body: ChatIn, uid: str = Depends(auth.current_user)):
     if not limits.allow(uid, "chat"):
@@ -205,7 +214,7 @@ def chat(body: ChatIn, uid: str = Depends(auth.current_user)):
     try:
         parts = services.reply_stream(
             services.history(uid, **where), body.message, memory.recall(uid, body.message), body.style, body.offset, body.name,
-            extra_prompt(body.language, body.about), base64.b64decode(body.image) if body.image else None)
+            extra_prompt(body.language, body.about), base64.b64decode(body.image) if body.image else None, **cast(body))
         first = next(parts)  # fail with a clear status before the response starts
     except Exception:
         failed(uid)

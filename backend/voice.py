@@ -12,8 +12,8 @@ from .extras import extra_prompt
 from .sanitize import for_voice
 
 
-def live_config(uid, voice="Aoede", style="warm", offset=0, name="Aria", extra="", chat=None):
-    prompt = services.voice_prompt(services.memories(uid), style, offset, name)
+def live_config(uid, voice="Aoede", style="warm", offset=0, name="", extra="", chat=None, who="aria", age="25-34"):
+    prompt = services.voice_prompt(services.memories(uid), style, offset, name, who, age)
     prompt += f"\n{extra}"
     voice = voice if voice in VOICES else VOICES[0]
     recent = "\n".join(f"{m['role']}: {for_voice(m['content'])}" for m in services.history(uid, **({"chat": chat} if chat else {})))
@@ -113,7 +113,8 @@ async def call(ws: WebSocket):
     try:
         chat = (await asyncio.to_thread(chats.options, uid, int(hello.get("chat") or 0))).get("chat")
         config = await asyncio.to_thread(live_config, uid, hello.get("voice"), hello.get("style"), int(hello.get("offset", 0)), str(hello.get("name", "")),
-                                         extra_prompt(str(hello.get("language", "")), hello.get("about", "")), chat)
+                                         extra_prompt(str(hello.get("language", "")), hello.get("about", "")), chat,
+                                         str(hello.get("who", "aria")), str(hello.get("age", "25-34")))
         model = os.getenv("GEMINI_LIVE_MODEL", "gemini-3.8-live")
         async with services.live_llm().aio.live.connect(model=model, config=config) as session:
             await ws.send_json({"type": "ready"})

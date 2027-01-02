@@ -90,7 +90,9 @@ header button{padding:.5rem .75rem}
 <div id="callbar" hidden><span id="status" role="status"></span></div>
 <div id="menu" hidden>
 <label>Name <input id="name" maxlength="20" placeholder="Aria"></label>
-<label>Voice <select id="voice"><option value="Aoede">Aoede (female)</option><option value="Kore">Kore (female)</option><option value="Puck">Puck (male)</option><option value="Charon">Charon (male)</option></select></label>
+<label>Character <select id="character"><option value="aria" data-name="Aria" data-voice="Aoede">Aria, designer (woman)</option><option value="meher" data-name="Meher" data-voice="Leda">Meher, music teacher (woman)</option><option value="tara" data-name="Tara" data-voice="Zephyr">Tara, photographer (woman)</option><option value="isha" data-name="Isha" data-voice="Kore">Isha, doctor (woman)</option><option value="naina" data-name="Naina" data-voice="Aoede">Naina, bookshop owner (woman)</option><option value="kabir" data-name="Kabir" data-voice="Charon">Kabir, architect (man)</option><option value="arjun" data-name="Arjun" data-voice="Puck">Arjun, coach (man)</option><option value="rehan" data-name="Rehan" data-voice="Orus">Rehan, radio host (man)</option><option value="dev" data-name="Dev" data-voice="Puck">Dev, developer (man)</option><option value="vihaan" data-name="Vihaan" data-voice="Fenrir">Vihaan, chef (man)</option></select></label>
+<label>Age range <select id="age"><option>18-24</option><option selected>25-34</option><option>35-45</option><option>46+</option></select></label>
+<label>Voice <select id="voice"><option value="Aoede">Aoede (female)</option><option value="Kore">Kore (female)</option><option value="Leda">Leda (female)</option><option value="Zephyr">Zephyr (female)</option><option value="Orus">Orus (male)</option><option value="Fenrir">Fenrir (male)</option><option value="Puck">Puck (male)</option><option value="Charon">Charon (male)</option></select></label>
 <label>Style <select id="style"><option value="warm">Warm</option><option value="playful">Playful</option><option value="calm">Calm</option></select></label>
 <label>Language <select id="language"><option value="auto">Auto</option><option value="english">English</option><option value="hinglish">Hinglish</option><option value="hindi">Hindi</option><option value="odia">Odia</option></select></label>
 <textarea id="about" rows="3" maxlength="600" placeholder="Our story: how we met, pet names, what she is like"></textarea>
@@ -212,13 +214,21 @@ document.getElementById("login").onsubmit = async e => {
 };
 show();
 document.getElementById("cancelreply").onclick = () => setReply("");
-for (const id of ["voice", "style", "name", "language", "about"]) {
+for (const id of ["character", "age", "voice", "style", "name", "language", "about"]) {
   const el = document.getElementById(id);
   el.value = localStorage.getItem(id) || el.value;
-  el.onchange = () => { localStorage.setItem(id, el.value); rename(); };
+  el.onchange = () => {
+    localStorage.setItem(id, el.value);
+    if (id === "character") {
+      const voice = document.getElementById("voice");
+      voice.value = el.selectedOptions[0].dataset.voice;
+      localStorage.setItem("voice", voice.value);
+    }
+    rename();
+  };
 }
 const choice = id => document.getElementById(id).value;
-const companion = () => choice("name").trim() || "Aria";
+const companion = () => choice("name").trim() || document.getElementById("character").selectedOptions[0].dataset.name;
 const chatId = Number(localStorage.getItem("chat")) || null;
 function openChat(id) {
   if (id) localStorage.setItem("chat", id);
@@ -264,7 +274,7 @@ document.getElementById("newchat").onclick = async () => {
   const r = await api("/chats", {method: "POST"});
   if (r.ok) openChat((await r.json()).id);
 };
-const prefs = () => ({chat: chatId,voice: choice("voice"), style: choice("style"), name: companion(), language: choice("language"),
+const prefs = () => ({chat: chatId,voice: choice("voice"), style: choice("style"), name: choice("name").trim(), who: choice("character"), age: choice("age"), language: choice("language"),
   about: choice("about"), offset: new Date().getTimezoneOffset()});
 let image = "";
 const picker = document.getElementById("photo"), attach = document.getElementById("attach");
@@ -459,30 +469,35 @@ function showActions(p) {
 }
 let lastDay = "";
 let giphyKey = null;
-const hideTags = text => text.replace(/\[\s*GIF\s*:[^\]]*\]/gi, "").replace(/\[\s*(G(I(F(\s*:[^\]]*)?)?)?)?$/i, "").trim();
-async function findGif(query) {
+const hideTags = text => text.replace(/\[\s*(GIF|STICKER)\s*:[^\]]*\]/gi, "").replace(/\[[^\]]*$/, "").trim();
+async function findGif(query, kind) {
   giphyKey ??= api("/config").then(r => r.ok ? r.json() : {}).then(c => c.giphy_key || "").catch(() => "");
   const key = await giphyKey;
   if (!key) return null;
-  if (!gifs.has(query)) {
-    const url = "https://api.giphy.com/v1/gifs/search?" + new URLSearchParams({api_key: key, q: query.slice(0, 50), limit: 1, rating: "pg"});
-    gifs.set(query, fetch(url).then(r => r.json()).then(d => d.data?.[0]?.images?.fixed_width?.url || null).catch(() => null));
+  const id = kind + ":" + query;
+  if (!gifs.has(id)) {
+    const url = `https://api.giphy.com/v1/${kind}/search?` + new URLSearchParams({api_key: key, q: query.slice(0, 50), limit: 8, rating: "pg"});
+    gifs.set(id, fetch(url).then(r => r.json()).then(d => {
+      const found = d.data || [];
+      return found[Math.floor(Math.random() * found.length)]?.images?.fixed_width?.url || null;
+    }).catch(() => null));
   }
-  return gifs.get(query);
+  return gifs.get(id);
 }
 async function showGif(p, text) {
-  const query = /\[\s*GIF\s*:\s*([^\]]+)\]/i.exec(text)?.[1].trim();
-  if (!query) return;
-  const src = await findGif(query);
-  if (!src) {
-    if (!p.body.textContent) p.body.textContent = "(" + query + ")";
-    return;
+  const tags = [...text.matchAll(/\[\s*(GIF|STICKER)\s*:\s*([^\]]+)\]/gi)].slice(0, 2);
+  for (const [, type, words] of tags) {
+    const query = words.trim(), src = await findGif(query, type.toUpperCase() === "GIF" ? "gifs" : "stickers");
+    if (!src) {
+      if (!p.body.textContent) p.body.textContent = "(" + query + ")";
+      continue;
+    }
+    const img = document.createElement("img");
+    img.alt = query + " (Powered By GIPHY)";
+    img.onload = () => log.scrollTop = log.scrollHeight;
+    img.src = src;
+    p.insertBefore(img, p.querySelector(".time"));
   }
-  const img = document.createElement("img");
-  img.alt = query + " (GIF, Powered By GIPHY)";
-  img.onload = () => log.scrollTop = log.scrollHeight;
-  img.src = src;
-  p.insertBefore(img, p.lastChild);
 }
 function add(who, text, at, gif = true) {
   const p = document.createElement("p"), time = document.createElement("span");

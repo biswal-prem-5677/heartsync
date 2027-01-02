@@ -4,7 +4,7 @@ import re
 _E = "[\U0001F000-\U0001FAFF\u2300-\u23FF\u2600-\u27BF\u2B00-\u2BFF]"
 _MOD = "[\uFE0F\u20E3\U0001F3FB-\U0001F3FF]*"
 EMOJI = re.compile(f"{_E}{_MOD}(?:\u200D{_E}{_MOD})*")
-GIF = re.compile(r"\[\s*GIF\s*:[^\]]*\]?", re.I)
+GIF = re.compile(r"\[\s*(?:GIF|STICKER)\s*:[^\]]*\]?", re.I)
 
 
 def for_voice(text):

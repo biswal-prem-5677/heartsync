@@ -8,6 +8,8 @@ from google import genai
 from google.genai import types
 from supabase import create_client
 
+from .characters import persona
+from .variety import variety
 from .companion import CLOSENESS, STYLES, SYSTEM_PROMPT, ROMANCE, TEXT_MODE, VOICE_MODE
 
 load_dotenv()
@@ -109,13 +111,14 @@ def clean_name(name):
     return name if re.fullmatch(r"[^\W\d_][^\W\d_ ]{0,19}", name) else "Aria"
 
 
-def system_prompt(facts, style="warm", offset=0, name="Aria"):
+def system_prompt(facts, style="warm", offset=0, name="", who="aria", age="25-34"):
     # offset is the browser's getTimezoneOffset(): minutes to subtract from UTC.
     now = datetime.now(timezone.utc) - timedelta(minutes=max(-840, min(840, offset)))
     today = f"It is {now:%A, %d %B %Y, %H:%M} for the user. Work out whether dated plans are past or upcoming."
-    persona = SYSTEM_PROMPT.replace("Aria", clean_name(name))
+    chosen = clean_name(name) if (name or "").strip() else ""
+    intro = persona(who, age, chosen)
     closeness = next(text for minimum, text in CLOSENESS if len(facts) >= minimum)
-    base = f"{persona}\n{closeness}\n{STYLES.get(style, STYLES['warm'])}\n{today}"
+    base = f"{intro}\n{SYSTEM_PROMPT}\n{closeness}\n{STYLES.get(style, STYLES['warm'])}\n{today}"
     if not facts:
         return base
     listed = "\n".join(f"- {m['content']} (told on {str(m.get('created_at', ''))[:10]})" for m in facts)
@@ -123,15 +126,15 @@ def system_prompt(facts, style="warm", offset=0, name="Aria"):
             f"the way a partner remembers. Never recite them or mention memory or records:\n{listed}")
 
 
-def chat_prompt(facts, style="warm", offset=0, name="Aria"):
-    return f"{system_prompt(facts, style, offset, name)}\n\n{ROMANCE}\n\n{TEXT_MODE}"
+def chat_prompt(facts, style="warm", offset=0, name="", who="aria", age="25-34"):
+    return f"{system_prompt(facts, style, offset, name, who, age)}\n\n{ROMANCE}\n\n{TEXT_MODE}"
 
 
-def voice_prompt(facts, style="warm", offset=0, name="Aria"):
-    return f"{system_prompt(facts, style, offset, name)}\n\n{ROMANCE}\n\n{VOICE_MODE}"
+def voice_prompt(facts, style="warm", offset=0, name="", who="aria", age="25-34"):
+    return f"{system_prompt(facts, style, offset, name, who, age)}\n\n{ROMANCE}\n\n{VOICE_MODE}"
 
 
-def reply_stream(past, text, facts, style="warm", offset=0, name="Aria", extra="", image=None):
+def reply_stream(past, text, facts, style="warm", offset=0, name="", extra="", image=None, who="aria", age="25-34"):
     contents = [
         {"role": "user" if m["role"] == "user" else "model", "parts": [{"text": m["content"]}]}
         for m in past + [{"role": "user", "content": text}]
@@ -141,7 +144,7 @@ def reply_stream(past, text, facts, style="warm", offset=0, name="Aria", extra="
     result = llm().models.generate_content_stream(
         model=model(),
         contents=contents,
-        config=types.GenerateContentConfig(system_instruction=f"{chat_prompt(facts, style, offset, name)}\n{extra}"),
+        config=types.GenerateContentConfig(temperature=1.15, system_instruction=f"{chat_prompt(facts, style, offset, name, who, age)}\n{extra}\n{variety(past)}"),
     )
     for chunk in result:
         if chunk.text:
