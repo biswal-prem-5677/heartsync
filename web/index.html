@@ -92,6 +92,7 @@ header button{padding:.5rem .75rem}
 <label>Name <input id="name" maxlength="20" placeholder="Aria"></label>
 <label>Character <select id="character"><optgroup label="Women"><option value="aria" data-name="Aria" data-voice="Aoede">Aria, independent graphic designer</option><option value="meher" data-name="Meher" data-voice="Leda">Meher, school music teacher</option><option value="tara" data-name="Tara" data-voice="Zephyr">Tara, travel photographer</option><option value="isha" data-name="Isha" data-voice="Kore">Isha, doctor</option><option value="naina" data-name="Naina" data-voice="Aoede">Naina, bookshop owner</option><option value="riya" data-name="Riya" data-voice="Zephyr">Riya, dance instructor</option><option value="ananya" data-name="Ananya" data-voice="Kore">Ananya, lawyer</option><option value="zoya" data-name="Zoya" data-voice="Aoede">Zoya, writer</option><option value="priya" data-name="Priya" data-voice="Leda">Priya, chartered accountant</option><option value="sara" data-name="Sara" data-voice="Leda">Sara, marine biologist</option></optgroup><optgroup label="Men"><option value="kabir" data-name="Kabir" data-voice="Charon">Kabir, architect</option><option value="arjun" data-name="Arjun" data-voice="Puck">Arjun, football coach</option><option value="rehan" data-name="Rehan" data-voice="Orus">Rehan, radio host</option><option value="dev" data-name="Dev" data-voice="Puck">Dev, software developer</option><option value="vihaan" data-name="Vihaan" data-voice="Fenrir">Vihaan, chef</option><option value="aman" data-name="Aman" data-voice="Charon">Aman, teacher</option><option value="karan" data-name="Karan" data-voice="Orus">Karan, entrepreneur</option><option value="ishaan" data-name="Ishaan" data-voice="Puck">Ishaan, musician</option><option value="neil" data-name="Neil" data-voice="Charon">Neil, doctor</option><option value="aditya" data-name="Aditya" data-voice="Fenrir">Aditya, wildlife photographer</option></optgroup></select></label>
 <label>Age range <select id="age"><option>18-24</option><option selected>25-34</option><option>35-45</option><option>46+</option></select></label>
+<label>Relationship <select id="pace"><option value="natural">Grows naturally</option><option value="dating">Already dating</option></select></label>
 <label>Voice <select id="voice"><option value="Aoede">Aoede (female)</option><option value="Kore">Kore (female)</option><option value="Leda">Leda (female)</option><option value="Zephyr">Zephyr (female)</option><option value="Orus">Orus (male)</option><option value="Fenrir">Fenrir (male)</option><option value="Puck">Puck (male)</option><option value="Charon">Charon (male)</option></select></label>
 <label>Style <select id="style"><option value="warm">Warm</option><option value="playful">Playful</option><option value="calm">Calm</option></select></label>
 <label>Language <select id="language"><option value="auto">Auto</option><option value="english">English</option><option value="hinglish">Hinglish</option><option value="hindi">Hindi</option><option value="odia">Odia</option></select></label>
@@ -214,7 +215,7 @@ document.getElementById("login").onsubmit = async e => {
 };
 show();
 document.getElementById("cancelreply").onclick = () => setReply("");
-for (const id of ["character", "age", "voice", "style", "name", "language", "about"]) {
+for (const id of ["character", "age", "pace", "voice", "style", "name", "language", "about"]) {
   const el = document.getElementById(id);
   el.value = localStorage.getItem(id) || el.value;
   el.onchange = () => {
@@ -274,7 +275,7 @@ document.getElementById("newchat").onclick = async () => {
   const r = await api("/chats", {method: "POST"});
   if (r.ok) openChat((await r.json()).id);
 };
-const prefs = () => ({chat: chatId,voice: choice("voice"), style: choice("style"), name: choice("name").trim(), who: choice("character"), age: choice("age"), language: choice("language"),
+const prefs = () => ({chat: chatId,voice: choice("voice"), style: choice("style"), name: choice("name").trim(), who: choice("character"), age: choice("age"), pace: choice("pace"), language: choice("language"),
   about: choice("about"), offset: new Date().getTimezoneOffset()});
 let image = "";
 const picker = document.getElementById("photo"), attach = document.getElementById("attach");

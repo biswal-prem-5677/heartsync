@@ -53,7 +53,7 @@ class Table:
 
 class Store:
     def __init__(self):
-        self.tables, self.ids = {"messages": [], "memories": [], "conversations": []}, itertools.count(1)
+        self.tables, self.ids = {"messages": [], "memories": [], "conversations": [], "bonds": []}, itertools.count(1)
 
     def table(self, name):
         return Table(self.tables[name], self.ids)

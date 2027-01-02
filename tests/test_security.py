@@ -76,10 +76,3 @@ def test_one_flooder_does_not_lock_others_out(monkeypatch):
     assert login("7.7.7.7") == 401
     security.attempts.clear()
 
-
-def test_romance_warms_up_with_familiarity():
-    from backend import services
-
-    assert "just getting to know" in services.system_prompt([])
-    assert "getting closer" in services.system_prompt([{"content": "a"}] * 5)
-    assert "know them well" in services.system_prompt([{"content": "a"}] * 20)

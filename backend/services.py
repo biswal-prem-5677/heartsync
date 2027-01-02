@@ -10,7 +10,7 @@ from supabase import create_client
 
 from .characters import persona
 from .variety import variety
-from .companion import CLOSENESS, STYLES, SYSTEM_PROMPT, ROMANCE, TEXT_MODE, VOICE_MODE
+from .companion import STYLES, SYSTEM_PROMPT, ROMANCE, TEXT_MODE, VOICE_MODE
 
 load_dotenv()
 HISTORY_LIMIT = 20
@@ -68,6 +68,7 @@ def edit_memory(uid, memory_id, content):
 
 
 def delete_all(uid):
+    db().table("bonds").delete().eq("user_id", uid).execute()
     db().table("conversations").delete().eq("user_id", uid).execute()
     db().table("memories").delete().eq("user_id", uid).execute()
     db().table("messages").delete().eq("user_id", uid).execute()
@@ -117,8 +118,7 @@ def system_prompt(facts, style="warm", offset=0, name="", who="aria", age="25-34
     today = f"It is {now:%A, %d %B %Y, %H:%M} for the user. Work out whether dated plans are past or upcoming."
     chosen = clean_name(name) if (name or "").strip() else ""
     intro = persona(who, age, chosen)
-    closeness = next(text for minimum, text in CLOSENESS if len(facts) >= minimum)
-    base = f"{intro}\n{SYSTEM_PROMPT}\n{closeness}\n{STYLES.get(style, STYLES['warm'])}\n{today}"
+    base = f"{intro}\n{SYSTEM_PROMPT}\n{STYLES.get(style, STYLES['warm'])}\n{today}"
     if not facts:
         return base
     listed = "\n".join(f"- {m['content']} (told on {str(m.get('created_at', ''))[:10]})" for m in facts)

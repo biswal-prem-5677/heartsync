@@ -11,7 +11,7 @@ from starlette.background import BackgroundTask
 from pydantic import BaseModel, Field, StringConstraints
 from typing import Annotated
 
-from . import auth, chats, limits, memory, security, services, voice
+from . import auth, bonds, chats, limits, memory, security, services, voice
 from .extras import extra_prompt
 
 app = FastAPI(title="HeartSync", docs_url=None, redoc_url=None, openapi_url=None)
@@ -28,6 +28,7 @@ class ChatIn(BaseModel):
     name: str = Field("", max_length=20)
     who: str = Field("aria", max_length=10)
     age: str = Field("25-34", max_length=6)
+    pace: str = Field("natural", max_length=8)
     chat: int | None = None
     language: str = Field("auto", max_length=10)
     about: str = Field("", max_length=600)
@@ -115,6 +116,7 @@ class CheckIn(BaseModel):
     name: str = Field("", max_length=20)
     who: str = Field("aria", max_length=10)
     age: str = Field("25-34", max_length=6)
+    pace: str = Field("natural", max_length=8)
     chat: int | None = None
     language: str = Field("auto", max_length=10)
     about: str = Field("", max_length=600)
@@ -137,7 +139,7 @@ def checkin(body: CheckIn, uid: str = Depends(auth.current_user)):
     try:
         message = "".join(services.reply_stream(
             past, OPENER, memory.recall(uid, "recent plans, events and feelings"), body.style, body.offset, body.name,
-            extra_prompt(body.language, body.about), **cast(body)))
+            extra_prompt(body.language, body.about) + "\n" + bonds.stage_prompt(uid, body.who, body.pace), **cast(body)))
         services.save(uid, "companion", message, **where)
     except Exception:
         failed(uid)
@@ -214,7 +216,7 @@ def chat(body: ChatIn, uid: str = Depends(auth.current_user)):
     try:
         parts = services.reply_stream(
             services.history(uid, **where), body.message, memory.recall(uid, body.message), body.style, body.offset, body.name,
-            extra_prompt(body.language, body.about), base64.b64decode(body.image) if body.image else None, **cast(body))
+            extra_prompt(body.language, body.about) + "\n" + bonds.stage_prompt(uid, body.who, body.pace), base64.b64decode(body.image) if body.image else None, **cast(body))
         first = next(parts)  # fail with a clear status before the response starts
     except Exception:
         failed(uid)
@@ -227,6 +229,7 @@ def chat(body: ChatIn, uid: str = Depends(auth.current_user)):
             for part in chain([first], parts):
                 answer += part
                 yield part
+            bonds.grow(uid, body.who)
             saved.append(services.save(uid, "user", body.message, **where))
             services.save(uid, "companion", answer, **where)
             if where:

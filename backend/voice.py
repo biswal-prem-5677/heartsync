@@ -6,7 +6,7 @@ import time
 from fastapi import WebSocket, WebSocketDisconnect
 from google.genai import types
 
-from . import auth, chats, limits, services
+from . import auth, bonds, chats, limits, services
 from .companion import VOICES
 from .extras import extra_prompt
 from .sanitize import for_voice
@@ -57,7 +57,7 @@ async def uplink(ws, session):
         await session.send_realtime_input(audio=types.Blob(data=chunk, mime_type="audio/pcm;rate=16000"))
 
 
-async def downlink(ws, session, uid, turn, saving, chat=None):
+async def downlink(ws, session, uid, turn, saving, chat=None, who="aria"):
     heard = 0.0
     while True:
         async for message in session.receive():
@@ -83,6 +83,8 @@ async def downlink(ws, session, uid, turn, saving, chat=None):
                 await ws.send_json({"type": "turn", "user": said, "companion": for_voice(answered)})
                 task = asyncio.create_task(asyncio.to_thread(store, uid, said, answered, chat))
                 saving.add(task)
+                if said:
+                    saving.add(asyncio.create_task(asyncio.to_thread(bonds.grow, uid, who)))
         await asyncio.sleep(0)
 
 
@@ -113,12 +115,13 @@ async def call(ws: WebSocket):
     try:
         chat = (await asyncio.to_thread(chats.options, uid, int(hello.get("chat") or 0))).get("chat")
         config = await asyncio.to_thread(live_config, uid, hello.get("voice"), hello.get("style"), int(hello.get("offset", 0)), str(hello.get("name", "")),
-                                         extra_prompt(str(hello.get("language", "")), hello.get("about", "")), chat,
+                                         extra_prompt(str(hello.get("language", "")), hello.get("about", "")) + "\n" + await asyncio.to_thread(
+                                             bonds.stage_prompt, uid, str(hello.get("who", "aria")), hello.get("pace")), chat,
                                          str(hello.get("who", "aria")), str(hello.get("age", "25-34")))
         model = os.getenv("GEMINI_LIVE_MODEL", "gemini-3.8-live")
         async with services.live_llm().aio.live.connect(model=model, config=config) as session:
             await ws.send_json({"type": "ready"})
-            tasks = [asyncio.create_task(uplink(ws, session)), asyncio.create_task(downlink(ws, session, uid, turn, saving, chat))]
+            tasks = [asyncio.create_task(uplink(ws, session)), asyncio.create_task(downlink(ws, session, uid, turn, saving, chat, str(hello.get("who", "aria"))[:10]))]
             try:
                 done, _ = await asyncio.wait(tasks, timeout=600, return_when=asyncio.FIRST_COMPLETED)
             finally:
