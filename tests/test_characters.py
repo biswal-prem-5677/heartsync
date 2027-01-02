@@ -5,8 +5,12 @@ from backend.sanitize import for_voice
 from backend.variety import variety
 
 
-def test_ten_adult_characters_with_real_voices():
-    assert len(CHARACTERS) == 10 and all(c[5] in VOICES for c in CHARACTERS.values())
+def test_ten_women_and_ten_men_with_matching_voices():
+    genders = [c[1] for c in CHARACTERS.values()]
+    assert genders.count("woman") == 10 and genders.count("man") == 10
+    assert len({c[0] for c in CHARACTERS.values()}) == 20
+    assert all((c[5] in VOICES[:4]) == (c[1] == "woman") and c[5] in VOICES for c in CHARACTERS.values())
+    assert max(len(key) for key in CHARACTERS) <= 10
     assert all(years >= 18 for years, _ in AGES.values())
 
 
