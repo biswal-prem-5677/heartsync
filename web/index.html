@@ -1,7 +1,9 @@
 <!doctype html>
+<html lang="en">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>HeartSync</title>
+<title>HeartSync: AI companion chat and calls in Hinglish, Hindi, Odia and English</title>
+<meta name="description" content="HeartSync is an AI companion for adults. Chat or call one of 20 characters who remembers you, in Hinglish, Hindi, Odia or English.">
 <link rel="manifest" href="/manifest.webmanifest">
 <link rel="icon" href="/icon-192.png">
 <meta name="theme-color" content="#9D174D">
@@ -74,11 +76,25 @@ header button{padding:.5rem .75rem}
 #log p{max-width:72%}
 #app>.blossom.b{left:16rem}
 }
+main{display:contents}
+html,body{overflow-x:hidden}#login{overflow:hidden;max-height:96dvh;overflow-y:auto}
+#menu>*{flex-shrink:0}#menu h2{margin:.5rem 0 0;font-size:.95rem}
+.me .time{color:var(--text)}
+#welcome{margin:auto;text-align:center;max-width:24rem;padding:1rem;background:var(--bar);border-radius:1.25rem;box-shadow:0 .5rem 2rem #0002}
+#welcome .avatar{margin:0 auto .5rem;width:4.5rem;height:4.5rem;font-size:2rem}
+#welcome h2{margin:.2rem 0;color:var(--strong)}#welcome p{display:block!important}
+#welcome div.starters{display:flex;flex-wrap:wrap;gap:.4rem;justify-content:center;margin-top:.8rem}
+.avatar{flex-shrink:0}
+@media (max-width:360px){header{gap:.35rem;padding-inline:.5rem}header button{padding:.4rem .55rem;font-size:.85rem}header .avatar{display:none}}
+@media (max-height:500px){#welcome .avatar,#welcome p{display:none!important}#welcome{padding:.6rem;max-width:34rem}.blossom{display:none}}
+button{min-height:2.5rem;transition:transform .15s}button:active{transform:scale(.95)}
+#list button,#actions button{min-height:2rem}
 </style>
+<main>
 <form id="login" hidden>
 <h1>HeartSync</h1><p>Aria is an AI companion, not a real person. For adults 18+.</p>
-<input id="email" type="email" placeholder="Email" autocomplete="email" required>
-<input id="password" type="password" placeholder="Password (8+ characters)" autocomplete="current-password" minlength="8" required>
+<input id="email" type="email" placeholder="Email" aria-label="Email" autocomplete="email" required>
+<input id="password" type="password" aria-label="Password" placeholder="Password (8+ characters)" autocomplete="current-password" minlength="8" required>
 <label><input id="adult" type="checkbox"> I am 18 or older (needed to sign up)</label>
 <a href="/privacy.html" target="_blank">Privacy</a>
 <button class="main" value="login">Log in</button><button value="signup">Sign up</button>
@@ -96,10 +112,10 @@ header button{padding:.5rem .75rem}
 <label>Voice <select id="voice"><option value="Aoede">Aoede (female)</option><option value="Kore">Kore (female)</option><option value="Leda">Leda (female)</option><option value="Zephyr">Zephyr (female)</option><option value="Orus">Orus (male)</option><option value="Fenrir">Fenrir (male)</option><option value="Puck">Puck (male)</option><option value="Charon">Charon (male)</option></select></label>
 <label>Style <select id="style"><option value="warm">Warm</option><option value="playful">Playful</option><option value="calm">Calm</option></select></label>
 <label>Language <select id="language"><option value="auto">Auto</option><option value="english">English</option><option value="hinglish">Hinglish</option><option value="hindi">Hindi</option><option value="odia">Odia</option></select></label>
-<textarea id="about" rows="3" maxlength="600" placeholder="Our story: how we met, pet names, what she is like"></textarea>
+<textarea id="about" aria-label="Our story" rows="3" maxlength="600" placeholder="Our story: how we met, pet names, what she is like"></textarea>
 <label><span>Aria can message first</span><input id="checkin" type="checkbox"></label>
 <label><span>Falling petals</span><input id="petalsoff" type="checkbox" checked></label>
-<h3>What Aria remembers</h3><ul id="list"></ul>
+<h2>What Aria remembers</h2><ul id="list"></ul>
 <p><small>Feeling unsafe? In India call 112, or Tele-MANAS on 14416. An AI is not a substitute for real help.</small></p>
 <button id="export" type="button">Download my data</button><p><small>GIFs: Powered By GIPHY</small></p>
 <button id="logout" type="button">Log out</button><button id="wipe" type="button">Delete chats and memories</button><button id="close" type="button">Delete account</button>
@@ -107,8 +123,9 @@ header button{padding:.5rem .75rem}
 </div>
 <div id="log" aria-live="polite"></div>
 <div id="replybar" hidden><span id="quoting"></span><button id="cancelreply" type="button" aria-label="Cancel reply">✕</button></div>
-<form id="f"><input id="m" maxlength="3800" autocomplete="off" placeholder="Message Aria" enterkeyhint="send" required><button class="main" aria-label="Send">➤</button><button id="attach" type="button" aria-label="Send a photo">📷</button><input id="photo" type="file" accept="image/*" hidden></form>
+<form id="f"><input id="m" aria-label="Message" maxlength="3800" autocomplete="off" placeholder="Message Aria" enterkeyhint="send" required><button class="main" aria-label="Send">➤</button><button id="attach" type="button" aria-label="Send a photo">📷</button><input id="photo" type="file" accept="image/*" hidden></form>
 </div>
+</main>
 <script>
 function sakura() {
   const flower = (x, y, r, turn) => `<g transform="translate(${x} ${y}) scale(${r}) rotate(${turn})">` +
@@ -214,6 +231,11 @@ document.getElementById("login").onsubmit = async e => {
   buttons.forEach(b => b.disabled = false);
 };
 show();
+document.addEventListener("keydown", e => {
+  if (e.key !== "Escape") return;
+  document.getElementById("menu").hidden = true;
+  if (!matchMedia("(min-width: 900px)").matches) document.getElementById("chats").hidden = true;
+});
 document.getElementById("cancelreply").onclick = () => setReply("");
 for (const id of ["character", "age", "pace", "voice", "style", "name", "language", "about"]) {
   const el = document.getElementById(id);
@@ -447,12 +469,17 @@ function showActions(p) {
   if (!p.body.textContent) return;
   const bar = document.createElement("div");
   bar.id = "actions";
-  for (const label of ["❤️", "😂", "🔥", "Reply"]) {
+  for (const label of p.title === "You" ? ["❤️", "😂", "🔥", "Reply"] : ["❤️", "😂", "🔥", "Reply", "Report"]) {
     const b = document.createElement("button");
     b.type = "button";
     b.textContent = label;
     b.onclick = () => {
       bar.remove();
+      if (label === "Report") {
+        api("/report", {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify({content: p.body.textContent.slice(0, 2000), who: choice("character")})})
+          .then(r => add(r.ok ? "Aria" : "Error", r.ok ? "Thanks. That message has been reported for review." : "Could not send the report."));
+        return;
+      }
       if (label === "Reply") {
         setReply(p.body.textContent);
         document.getElementById("m").focus();
@@ -500,7 +527,27 @@ async function showGif(p, text) {
     p.insertBefore(img, p.querySelector(".time"));
   }
 }
+function welcome() {
+  if (log.querySelector("p")) return;
+  const card = document.createElement("div"), face = document.createElement("span"), title = document.createElement("h2"), row = document.createElement("div");
+  card.id = "welcome";
+  face.className = "avatar";
+  face.textContent = companion()[0];
+  face.setAttribute("aria-hidden", "true");
+  title.textContent = "Say hi to " + companion();
+  row.className = "starters";
+  for (const line of ["Hey, how was your day?", "Aaj ek kahani sunao", "Let's play a guessing game", "Chai date plan karein?"]) {
+    const b = document.createElement("button");
+    b.type = "button";
+    b.textContent = line;
+    b.onclick = () => { document.getElementById("m").value = line; document.getElementById("f").requestSubmit(); };
+    row.append(b);
+  }
+  card.append(face, title, "Pick a starter or write your own.", row);
+  log.append(card);
+}
 function add(who, text, at, gif = true) {
+  document.getElementById("welcome")?.remove();
   const p = document.createElement("p"), time = document.createElement("span");
   p.body = document.createElement("span");
   const quoted = /^> (.*)\n([\s\S]*)$/.exec(text);
@@ -538,6 +585,7 @@ function add(who, text, at, gif = true) {
 }
 if (token) Promise.resolve().then(() => api("/history" + (localStorage.getItem("chat") ? "?chat=" + localStorage.getItem("chat") : ""))).then(r => r.status === 404 ? (openChat(null), []) : r.ok ? r.json() : Promise.reject())
   .then(rows => rows.forEach((m, i) => add(m.role === "user" ? "You" : "Aria", m.content, m.created_at, i >= rows.length - 10)))
+  .then(() => welcome())
   .then(async () => {
     if (localStorage.getItem("checkin") !== "yes") return;
     const r = await api("/checkin", {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify(prefs())});

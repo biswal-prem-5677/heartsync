@@ -147,6 +147,27 @@ def checkin(body: CheckIn, uid: str = Depends(auth.current_user)):
     return {"message": message}
 
 
+class Report(BaseModel):
+    content: str = Field(min_length=1, max_length=2000)
+    who: str = Field("aria", max_length=10)
+
+
+@app.post("/report", status_code=204)
+def report(body: Report, uid: str = Depends(auth.current_user)):
+    security.throttle(("report", uid), 10)
+    services.db().table("reports").insert({"user_id": uid, "who": body.who, "content": body.content}).execute()
+
+
+@app.get("/.well-known/assetlinks.json")
+def asset_links():
+    # Proves to Android that the Play Store app and this site belong together.
+    package, print_ = os.getenv("ANDROID_PACKAGE"), os.getenv("ANDROID_CERT_SHA256")
+    if not (package and print_):
+        return []
+    return [{"relation": ["delegate_permission/common.handle_all_urls"], "target": {
+        "namespace": "android_app", "package_name": package, "sha256_cert_fingerprints": print_.split(",")}}]
+
+
 @app.get("/config")
 def config(uid: str = Depends(auth.current_user)):
     # GIPHY expects searches from the browser; its key identifies the app and is not a secret.
@@ -245,7 +266,7 @@ def chat(body: ChatIn, uid: str = Depends(auth.current_user)):
     return StreamingResponse(stream(), media_type="text/plain; charset=utf-8", background=BackgroundTask(learn))
 
 
-FILES = {"manifest.webmanifest", "icon-192.png", "icon-512.png", "privacy.html"}
+FILES = {"manifest.webmanifest", "icon-192.png", "icon-512.png", "privacy.html", "robots.txt"}
 
 
 @app.get("/{name}")
